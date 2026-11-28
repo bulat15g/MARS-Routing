@@ -22,6 +22,8 @@ import subprocess
 import sys
 import time
 
+from loguru import logger
+
 TESTS = ["test_wave2_contract.py", "test_measured_routing.py", "test_routing_factory.py",
          "test_wave3_routing.py", "test_wave3_execution.py", "test_wave6_routing_contract.py",
          "test_wave6_execution_contract.py", "test_configured_routing.py", "test_policy_tables.py",
@@ -30,6 +32,7 @@ TESTS = ["test_wave2_contract.py", "test_measured_routing.py", "test_routing_fac
 SELECT = "not pipeline_exhaustive and not all_binary_costs and not integrated_select and not default_faithful"
 ARCHIVE_PACKAGE = Path("software/mars")
 PACKAGE_SOURCE = Path("src/mars_routing")
+RELOCATED_SCOPE_MODULES = {("defenses.py", "DefenseContext"): "_defense_basics.py"}
 SCOPES = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -49,13 +52,14 @@ def byte_blocks(before, current):
             for b in difflib.SequenceMatcher(None, left, right, autojunk=False).get_matching_blocks()]
 
 
-def source_paths(filename):
+def source_paths(filename, scope=""):
     archived = Path(filename)
     if archived.is_relative_to(ARCHIVE_PACKAGE):
         archived = archived.relative_to(ARCHIVE_PACKAGE)
     if len(archived.parts) != 2 or archived.parent != Path("src") or archived.suffix != ".py":
         raise ValueError("mutation must identify a Python module in the archived src/ directory")
-    return archived, PACKAGE_SOURCE / archived.name
+    relocated = RELOCATED_SCOPE_MODULES.get((archived.name, scope.partition(".")[0]), archived.name)
+    return archived, PACKAGE_SOURCE / relocated
 
 
 def archived_source(root, relative):
@@ -110,7 +114,7 @@ class MutationMapper:
         self.cache = {}
 
     def map(self, row, *, allow_exact_token=True):
-        archived, relative = source_paths(row["file"])
+        archived, relative = source_paths(row["file"], row["scope"])
         current = self.contents[relative]
         if relative not in self.cache:
             before = current if self.before is None else archived_source(self.before, archived)
@@ -262,7 +266,7 @@ def main():
     rc, seconds = invoke(baseline, destination / "baseline.log")
     if rc:
         raise SystemExit(f"baseline failed: {rc}; mutants not started")
-    print(f"baseline {seconds:.3f}s", flush=True)
+    logger.info("Baseline completed in {:.3f}s", seconds)
     started = time.monotonic()
 
     def worker(index):
@@ -283,7 +287,7 @@ def main():
                 outcomes.append(record)
                 with (destination / f"worker_{index}.jsonl").open("a") as stream:
                     stream.write(json.dumps(record) + "\n")
-                print(f'{row["id"]} {status} {elapsed:.2f}s', flush=True)
+                logger.info("{} {} {:.2f}s", row["id"], status, elapsed)
             finally:
                 file.write_bytes(original)
         for rel, data in contents.items():

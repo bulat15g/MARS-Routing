@@ -9,7 +9,9 @@ import time
 import numpy as np
 from PIL import Image
 
-from mars_routing.defenses import DefenseBase, DefenseContext, aggregate_smoothvlm_votes
+from mars_routing._defense_basics import (
+    DefenseBase, DefenseContext, aggregate_smoothvlm_votes,
+)
 
 
 ADA_LOCAL_PROMPT = (

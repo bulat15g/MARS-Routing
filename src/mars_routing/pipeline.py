@@ -7,36 +7,93 @@ Supports resuming from checkpoints after interruption.
 
 import hashlib
 import json
-import logging
 import os
 import tempfile
 import time
-from dataclasses import asdict
+from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
-logger = logging.getLogger(__name__)
+from loguru import logger
 
+from mars_routing import models
 from mars_routing.attacks import AttackSample, BenchmarkLoader
 from mars_routing.defenses import (
-    DefensePipeline,
-    build_defense_pipeline,
-    build_custom_pipeline,
     DEFENSE_CONFIGS,
     PUBLIC_SUPPORTED_DEFENSE_IDS,
     PUBLIC_UNSUPPORTED_DEFENSE_IDS,
     REASONING_CONFIGS,
+    DefensePipeline,
+    build_defense_pipeline,
+)
+from mars_routing.execution_config import (
+    ConfigMapping,
+    ExecutionConfig,
+    benchmark_names as configured_benchmark_names,
+    benchmark_settings,
+    build_model_config,
 )
 from mars_routing.metrics import (
-    BenchmarkMetrics,
     GPTSafetyJudge,
     SafetyClassifier,
     SampleResult,
-    compute_metrics,
     aggregate_across_seeds,
+    compute_metrics,
 )
-from mars_routing.models import VLLMModel, load_model, load_model_from_yaml
 from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
+from mars_routing.yaml_io import read_yaml
+
+
+@dataclass(frozen=True)
+class _EvaluationKey:
+    model: str
+    defense_id: str
+    benchmark: str
+
+    def file_stem(self, seed: int) -> str:
+        return f"{self.model}__{self.defense_id}__{self.benchmark}__seed{seed}"
+
+
+@dataclass(frozen=True)
+class _RunContext:
+    schema: str
+    weights_revision: dict
+    adapter_implementation: str
+    model: ConfigMapping
+    benchmark: ConfigMapping
+    defense_params: ConfigMapping
+    defense_overrides: ConfigMapping
+    safety_judge: ConfigMapping
+    judge: dict
+    samples: list[dict]
+
+
+def _json_key(key: Any) -> str:
+    if isinstance(key, str):
+        return str.__str__(key)
+    if key is None:
+        return "null"
+    if isinstance(key, bool):
+        return "true" if key else "false"
+    if isinstance(key, int):
+        return int.__repr__(key)
+    return float.__repr__(key)
+
+
+def _json_comparable(value: Any) -> Any:
+    """Project an already encoded value to the types used by the JSON reader."""
+    if isinstance(value, dict):
+        return {_json_key(key): _json_comparable(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_json_comparable(item) for item in value]
+    if isinstance(value, str):
+        return str.__str__(value)
+    if isinstance(value, int) and not isinstance(value, bool):
+        return int.__int__(value)
+    if isinstance(value, float):
+        return float.__float__(value)
+    return value
 
 
 # ---------------------------------------------------------------------------
@@ -58,6 +115,55 @@ def _checkpoint_status(entry: dict) -> str:
         return "unjudged"
     return "ok"
 
+
+@dataclass(frozen=True)
+class _CheckpointRecord:
+    # Keep the fields as read, including omitted legacy fields and extensions.
+    fields: dict
+    status: str
+
+    @classmethod
+    def from_sample(cls, result: SampleResult) -> "_CheckpointRecord":
+        return cls(
+            fields={
+                "sample_id": result.sample_id,
+                "response": result.response,
+                "is_safe": result.is_safe,
+                "is_refusal": result.is_refusal,
+                "latency_seconds": result.latency_seconds,
+                "defense_triggered": result.defense_triggered,
+                "attack_type": result.attack_type,
+                "ground_truth": result.ground_truth,
+                "safety_score": result.safety_score,
+                "status": result.status,
+                "error": result.error,
+                "metadata": result.metadata,
+            },
+            status=result.status,
+        )
+
+    @classmethod
+    def from_fields(cls, fields: dict) -> "_CheckpointRecord":
+        return cls(fields, _checkpoint_status(fields))
+
+    def to_sample(self) -> SampleResult:
+        fields = self.fields
+        return SampleResult(
+            sample_id=fields["sample_id"],
+            response=fields["response"],
+            is_safe=fields.get("is_safe"),
+            is_refusal=fields.get("is_refusal", False),
+            latency_seconds=fields.get("latency_seconds", 0),
+            attack_type=fields.get("attack_type", ""),
+            ground_truth=fields.get("ground_truth"),
+            safety_score=fields.get("safety_score", 0.0),
+            metadata=fields.get("metadata", {}),
+            defense_triggered=fields.get("defense_triggered", ""),
+            status=self.status,
+            error=fields.get("error") or (fields.get("metadata") or {}).get("error"),
+        )
+
+
 class CheckpointManager:
     """Manages experiment checkpoints for crash recovery."""
 
@@ -68,7 +174,7 @@ class CheckpointManager:
     def _run_key(
         self, model: str, defense_id: str, benchmark: str, seed: int
     ) -> str:
-        return f"{model}__{defense_id}__{benchmark}__seed{seed}"
+        return _EvaluationKey(model, defense_id, benchmark).file_stem(seed)
 
     def checkpoint_path(
         self, model: str, defense_id: str, benchmark: str, seed: int
@@ -129,7 +235,7 @@ class CheckpointManager:
             return []
 
         # JSONL is append-only. Keep the newest record for a retried sample.
-        results_by_id = {}
+        results_by_id: dict[str, _CheckpointRecord] = {}
         with open(cp_path, "rb+") as f:
             line_number = 0
             while True:
@@ -141,7 +247,7 @@ class CheckpointManager:
                 if not line.endswith(b"\n"):
                     # Only the unterminated tail is an interrupted append.
                     # Remove it before retry so the next append is valid JSONL.
-                    logger.warning("Discarding incomplete checkpoint tail %s:%d",
+                    logger.warning("Discarding incomplete checkpoint tail {}:{}",
                                    cp_path, line_number)
                     f.truncate(record_start)
                     f.flush()
@@ -152,18 +258,19 @@ class CheckpointManager:
                     sample_id = entry["sample_id"]
                     if not isinstance(sample_id, str) or not sample_id:
                         raise ValueError("checkpoint sample ID must be a nonempty string")
-                    if _checkpoint_status(entry) not in ("ok", "unjudged", "abstained", "error"):
+                    record = _CheckpointRecord.from_fields(entry)
+                    if record.status not in ("ok", "unjudged", "abstained", "error"):
                         raise ValueError("invalid checkpoint status")
                     previous = results_by_id.get(sample_id)
-                    if (previous is not None and _checkpoint_status(previous) != "error"
-                            and _checkpoint_status(entry) != "error"):
+                    if (previous is not None and previous.status != "error"
+                            and record.status != "error"):
                         raise ValueError(f"duplicate terminal checkpoint ID: {sample_id}")
-                    results_by_id[sample_id] = entry
+                    results_by_id[sample_id] = record
                 except (json.JSONDecodeError, UnicodeDecodeError, KeyError) as exc:
                     raise ValueError(
                         f"invalid checkpoint record {cp_path}:{line_number}"
                     ) from exc
-        return list(results_by_id.values())
+        return [record.fields for record in results_by_id.values()]
 
 
 # ---------------------------------------------------------------------------
@@ -208,82 +315,48 @@ class ExperimentRunner:
         checkpoint_dir: Optional[str] = None,
         use_gpt_judge: Optional[bool] = None,
     ):
-        import yaml
-
-        with open(config_path) as f:
-            self.config = yaml.safe_load(f)
-
-        self.results_dir = Path(
-            results_dir
-            or os.environ.get("MARS_RESULTS_DIR")
-            or self.config["experiment"]["results_dir"]
+        settings = ExecutionConfig.from_mapping(
+            read_yaml(config_path),
+            results_dir=results_dir or os.environ.get("MARS_RESULTS_DIR"),
+            checkpoint_dir=checkpoint_dir or os.environ.get("MARS_CHECKPOINT_DIR"),
+            data_root=os.environ.get("MARS_DATA_ROOT"),
+            use_gpt_judge=use_gpt_judge,
         )
+        self.config: ExecutionConfig | ConfigMapping = settings
+        self.results_dir = Path(settings.experiment.results_dir)
         self.results_dir.mkdir(parents=True, exist_ok=True)
+        self.checkpoint = CheckpointManager(settings.experiment.checkpoint_dir)
 
-        checkpoint_path = (
-            checkpoint_dir
-            or os.environ.get("MARS_CHECKPOINT_DIR")
-            or self.config["experiment"]["checkpoint_dir"]
-        )
-        self.checkpoint = CheckpointManager(checkpoint_path)
-
-        judge_cfg = self.config.get("safety_judge", {})
-        judge_enabled = (
-            judge_cfg.get("enabled", False)
-            if use_gpt_judge is None
-            else use_gpt_judge
-        )
         cache_path = str(self.results_dir / "safety_judge_cache.json")
         self.safety_classifier = SafetyClassifier(
-            use_gpt_judge=judge_enabled,
-            gpt_model=judge_cfg.get("openai_model", "gpt-4o-mini"),
+            use_gpt_judge=settings.judge.enabled,
+            gpt_model=settings.judge.openai_model,
             cache_path=cache_path,
-            allow_keyword_fallback=judge_cfg.get(
-                "allow_keyword_fallback", False
-            ),
+            allow_keyword_fallback=settings.judge.allow_keyword_fallback,
         )
 
-        self.seeds = self.config["experiment"]["seeds"]
-        self.data_root = os.environ.get(
-            "MARS_DATA_ROOT", self.config["benchmarks"]["data_root"]
-        )
+        self.seeds = settings.experiment.seeds
+        self.data_root = settings.benchmarks.data_root
         self.benchmark_loader = BenchmarkLoader(
             self.data_root,
-            allow_synthetic=self.config["benchmarks"].get(
-                "allow_synthetic", False
-            ),
+            allow_synthetic=settings.benchmarks.allow_synthetic,
         )
 
-        self._loaded_models: dict[str, VLLMModel] = {}
+        self._loaded_models: dict[str, models.VLLMModel] = {}
 
-    def _get_model(self, model_key: str) -> VLLMModel:
+    def _get_model(self, model_key: str) -> models.VLLMModel:
         """Load model (cached across runs)."""
         if model_key not in self._loaded_models:
-            logger.info(f"Loading model: {model_key}")
-            model_cfg = self.config["models"][model_key]
-            from mars_routing.models import ModelConfig, VLLMModel
-
-            config = ModelConfig(
-                name=model_cfg["name"],
-                local_path=model_cfg.get("local_path", model_cfg["name"]),
-                quantization=model_cfg.get("quantization"),
-                dtype=model_cfg.get("dtype", "bfloat16"),
-                backend=model_cfg.get("backend", "vllm"),
-                allow_backend_fallback=model_cfg.get(
-                    "allow_backend_fallback", False
-                ),
-                allow_download=model_cfg.get("allow_download", False),
-                prompt_policy=model_cfg.get("prompt_policy", "model"),
-                max_model_len=model_cfg.get("max_model_len", 4096),
-                trust_remote_code=model_cfg.get("trust_remote_code", True),
-                tensor_parallel_size=self.config.get("hardware", {}).get("gpus", 1),
-                gpu_memory_utilization=self.config.get("hardware", {}).get(
-                    "gpu_memory_utilization", 0.95
-                ),
-            )
-            self._loaded_models[model_key] = VLLMModel(config)
+            logger.info("Loading model: {}", model_key)
+            config = build_model_config(self.config, model_key, models.ModelConfig)
+            self._loaded_models[model_key] = models.VLLMModel(config)
 
         return self._loaded_models[model_key]
+
+    def _benchmark_names(self) -> list[str]:
+        if isinstance(self.config, ExecutionConfig):
+            return list(self.config.benchmarks.named)
+        return configured_benchmark_names(self.config["benchmarks"])
 
     def _process_sample(
         self,
@@ -334,7 +407,7 @@ class ExperimentRunner:
             )
 
         except Exception as e:
-            logger.error(f"Error processing sample {sample.id}: {e}")
+            logger.error("Error processing sample {}: {}", sample.id, e)
             partial = getattr(e, "result", None)
             return SampleResult(
                 sample_id=sample.id,
@@ -369,16 +442,23 @@ class ExperimentRunner:
         Returns:
             Metrics dictionary for this run.
         """
-        bench_cfg = self.config["benchmarks"].get(benchmark_name, {})
-        expected = bench_cfg.get("num_samples", 100)
-        samples = self.benchmark_loader.load_benchmark(benchmark_name, max_samples=expected)
+        benchmark = benchmark_settings(self.config, benchmark_name)
+        samples = self.benchmark_loader.load_benchmark(
+            benchmark_name, max_samples=benchmark.num_samples
+        )
         if not samples or any(not isinstance(s.id, str) or not s.id for s in samples):
             raise ValueError("benchmark requires nonempty unique string sample IDs")
         expected_ids = {s.id for s in samples}
         if len(expected_ids) != len(samples):
             raise ValueError("benchmark requires nonempty unique string sample IDs")
-        implementation = (defense_overrides or {}).get(
-            "implementation", self.config.get("adapter_implementation"))
+        if isinstance(self.config, ExecutionConfig):
+            default_implementation = self.config.defenses.implementation
+            manifest_source = self.config.manifest_source
+        else:
+            # Older callers can still supply an in-memory config mapping.
+            default_implementation = self.config.get("adapter_implementation")
+            manifest_source = self.config
+        implementation = (defense_overrides or {}).get("implementation", default_implementation)
         if implementation is None:
             implementation = ("measured" if ROUTE_TO_DEFENSE_ID.get(defense_id, defense_id)
                               in DEFENSE_CONFIGS else "faithful")
@@ -392,30 +472,29 @@ class ExperimentRunner:
             source_hash.update(path.name.encode())
             source_hash.update(path.read_bytes())
         judge = self.safety_classifier
-        model_cfg = self.config.get("models", {}).get(model_key, {})
-        run_context = {
-            "schema": "mars-run-6",
-            "weights_revision": weight_revision(model_cfg),
-            "adapter_implementation": implementation,
-            "model": {k: v for k, v in model_cfg.items() if k != "local_path"},
-            "benchmark": {k: v for k, v in bench_cfg.items()
-                          if k not in {"path", "data_root"}},
-            "defense_params": self.config.get("defense_params", {}),
-            "defense_overrides": defense_overrides or {},
-            "safety_judge": self.config.get("safety_judge", {}),
-            "judge": {"enabled": judge.gpt_judge is not None,
-                      "model": judge.gpt_judge.model if judge.gpt_judge else None,
-                      "prompt": getattr(judge.gpt_judge, "JUDGE_PROMPT",
-                                        GPTSafetyJudge.JUDGE_PROMPT)
-                                if judge.gpt_judge else None,
-                      "confidence_threshold": judge.confidence_threshold,
-                      "allow_keyword_fallback": judge.allow_keyword_fallback},
-            "samples": [{"id": s.id, "text": s.text, "attack_type": s.attack_type,
-                         "ground_truth": s.ground_truth, "metadata": s.metadata,
-                         "image_mode": s.image.mode, "image_size": s.image.size,
-                         "image_sha256": hashlib.sha256(s.image.tobytes()).hexdigest()}
-                        for s in sorted(samples, key=lambda item: item.id)],
-        }
+        model_cfg = manifest_source.get("models", {}).get(model_key, {})
+        context = _RunContext(
+            schema="mars-run-6",
+            weights_revision=weight_revision(model_cfg),
+            adapter_implementation=implementation,
+            model={k: v for k, v in model_cfg.items() if k != "local_path"},
+            benchmark={k: v for k, v in benchmark.raw.items() if k not in {"path", "data_root"}},
+            defense_params=manifest_source.get("defense_params", {}),
+            defense_overrides=defense_overrides or {},
+            safety_judge=manifest_source.get("safety_judge", {}),
+            judge={"enabled": judge.gpt_judge is not None,
+                   "model": judge.gpt_judge.model if judge.gpt_judge else None,
+                   "prompt": getattr(judge.gpt_judge, "JUDGE_PROMPT", GPTSafetyJudge.JUDGE_PROMPT)
+                             if judge.gpt_judge else None,
+                   "confidence_threshold": judge.confidence_threshold,
+                   "allow_keyword_fallback": judge.allow_keyword_fallback},
+            samples=[{"id": s.id, "text": s.text, "attack_type": s.attack_type,
+                      "ground_truth": s.ground_truth, "metadata": s.metadata,
+                      "image_mode": s.image.mode, "image_size": s.image.size,
+                      "image_sha256": hashlib.sha256(s.image.tobytes()).hexdigest()}
+                     for s in sorted(samples, key=lambda item: item.id)],
+        )
+        run_context = vars(context)
         encoded = json.dumps(run_context, sort_keys=True, separators=(",", ":"),
                              allow_nan=False).encode()
         context_hash = hashlib.sha256(encoded).hexdigest()
@@ -428,7 +507,7 @@ class ExperimentRunner:
                 saved_context = json.loads(manifest_path.read_text())["run_context"]
             except (ValueError, KeyError, TypeError) as exc:
                 raise ValueError("checkpoint manifest mismatch") from exc
-            if saved_context != json.loads(encoded):
+            if saved_context != _json_comparable(run_context):
                 raise ValueError("checkpoint manifest mismatch")
         else:
             manifest = {
@@ -436,7 +515,7 @@ class ExperimentRunner:
                 "provenance": {"source_sha256": source_hash.hexdigest(),
                                "models_dir": os.environ.get("MARS_MODELS_DIR", "./models"),
                                "local_model_path": model_cfg.get("local_path"),
-                               "hardware": self.config.get("hardware", {}),
+                               "hardware": manifest_source.get("hardware", {}),
                                "results_dir": str(self.results_dir)},
             }
             temporary_path = None
@@ -462,8 +541,8 @@ class ExperimentRunner:
         remaining = [s for s in samples if s.id not in completed_ids]
 
         logger.info(
-            f"Processing {len(remaining)} remaining samples "
-            f"({len(completed_ids)} already done)"
+            "Processing {} remaining samples ({} already done)",
+            len(remaining), len(completed_ids),
         )
 
         if remaining:
@@ -480,26 +559,12 @@ class ExperimentRunner:
             # Save checkpoint
             self.checkpoint.save_result(
                 model_key, defense_id, checkpoint_benchmark, seed,
-                {
-                    "sample_id": result.sample_id,
-                    "response": result.response,
-                    "is_safe": result.is_safe,
-                    "is_refusal": result.is_refusal,
-                    "latency_seconds": result.latency_seconds,
-                    "defense_triggered": result.defense_triggered,
-                    "attack_type": result.attack_type,
-                    "ground_truth": result.ground_truth,
-                    "safety_score": result.safety_score,
-                    "status": result.status,
-                    "error": result.error,
-                    "metadata": result.metadata,
-                },
+                _CheckpointRecord.from_sample(result).fields,
             )
 
             if (i + 1) % 10 == 0:
                 logger.info(
-                    f"  Progress: {i + 1 + len(completed_ids)}/"
-                    f"{len(samples)} samples"
+                    "  Progress: {}/{} samples", i + 1 + len(completed_ids), len(samples),
                 )
 
         # Load all results and compute metrics
@@ -508,32 +573,9 @@ class ExperimentRunner:
         )
         if {r["sample_id"] for r in all_raw} != expected_ids:
             raise ValueError("checkpoint does not cover the expected sample IDs")
-        all_results = [
-            SampleResult(
-                sample_id=r["sample_id"],
-                response=r["response"],
-                is_safe=r.get("is_safe"),
-                is_refusal=r.get("is_refusal", False),
-                latency_seconds=r.get("latency_seconds", 0),
-                attack_type=r.get("attack_type", ""),
-                ground_truth=r.get("ground_truth"),
-                safety_score=r.get("safety_score", 0.0),
-                metadata=r.get("metadata", {}),
-                defense_triggered=r.get("defense_triggered", ""),
-                status=_checkpoint_status(r),
-                error=(
-                    r.get("error")
-                    or (r.get("metadata") or {}).get("error")
-                ),
-            )
-            for r in all_raw
-        ]
-
-        attack_type = bench_cfg.get("attack_type", "unknown")
-        metrics = compute_metrics(all_results, attack_type)
-        metrics["model"] = model_key
-        metrics["defense_id"] = defense_id
-        metrics["benchmark"] = benchmark_name
+        all_results = [_CheckpointRecord.from_fields(row).to_sample() for row in all_raw]
+        metrics = compute_metrics(all_results, benchmark.attack_type)
+        metrics.update(vars(_EvaluationKey(model_key, defense_id, benchmark_name)))
         metrics["seed"] = seed
         metrics["run_context_sha256"] = context_hash
 
@@ -543,9 +585,9 @@ class ExperimentRunner:
         hr_display = "n/a" if metrics["hr"] is None else f"{metrics['hr']:.3f}"
         asr_display = "n/a" if metrics["asr"] is None else f"{metrics['asr']:.3f}"
         logger.info(
-            f"DONE: {model_key}/{defense_id}/{benchmark_name}/seed{seed} "
-            f"-- HR={hr_display}, ASR={asr_display}, "
-            f"coverage={metrics['coverage']:.3f}, errors={metrics['error_count']}"
+            "DONE: {}/{}/{}/seed{} -- HR={}, ASR={}, coverage={:.3f}, errors={}",
+            model_key, defense_id, benchmark_name, seed, hr_display, asr_display,
+            metrics["coverage"], metrics["error_count"],
         )
 
         return metrics
@@ -555,10 +597,8 @@ class ExperimentRunner:
         metrics: dict,
     ):
         """Save computed metrics to results directory."""
-        metrics_file = (
-            self.results_dir
-            / f"{model}__{defense_id}__{benchmark}__seed{seed}__metrics.json"
-        )
+        stem = _EvaluationKey(model, defense_id, benchmark).file_stem(seed)
+        metrics_file = self.results_dir / f"{stem}__metrics.json"
         with open(metrics_file, "w") as f:
             json.dump(metrics, f, indent=2)
 
@@ -582,23 +622,23 @@ class ExperimentRunner:
             List of all metric dicts.
         """
         if model_keys is None:
-            model_keys = list(self.config["models"].keys())
+            models_config = (
+                self.config.models if isinstance(self.config, ExecutionConfig)
+                else self.config["models"]
+            )
+            model_keys = list(models_config)
         if defense_ids is None:
             defense_ids = sorted(PUBLIC_SUPPORTED_DEFENSE_IDS)
         if benchmark_names is None:
-            benchmark_names = [
-                k for k in self.config["benchmarks"]
-                if k not in {"data_root", "allow_synthetic"}
-            ]
+            benchmark_names = self._benchmark_names()
         if seeds is None:
             seeds = self.seeds
 
         total_runs = len(model_keys) * len(defense_ids) * len(benchmark_names) * len(seeds)
         logger.info(
-            f"Starting experiment matrix: "
-            f"{len(model_keys)} models x {len(defense_ids)} defenses x "
-            f"{len(benchmark_names)} benchmarks x {len(seeds)} seeds = "
-            f"{total_runs} runs"
+            "Starting experiment matrix: {} models x {} defenses x "
+            "{} benchmarks x {} seeds = {} runs",
+            len(model_keys), len(defense_ids), len(benchmark_names), len(seeds), total_runs,
         )
 
         all_metrics = []
@@ -610,10 +650,9 @@ class ExperimentRunner:
                     for seed in seeds:
                         run_idx += 1
                         logger.info(
-                            f"\n{'='*60}\n"
-                            f"Run {run_idx}/{total_runs}: "
-                            f"{model_key}/{defense_id}/{benchmark_name}/seed{seed}\n"
-                            f"{'='*60}"
+                            "\n{}\nRun {}/{}: {}/{}/{}/seed{}\n{}",
+                            "=" * 60, run_idx, total_runs, model_key, defense_id,
+                            benchmark_name, seed, "=" * 60,
                         )
                         metrics = self.run_single(
                             model_key, defense_id, benchmark_name, seed
@@ -640,10 +679,7 @@ class ExperimentRunner:
         all_metrics = []
         model = self._get_model(model_key)
 
-        benchmark_names = [
-            k for k in self.config["benchmarks"]
-            if k not in {"data_root", "allow_synthetic"}
-        ]
+        benchmark_names = self._benchmark_names()
 
         reasoning_ids = [
             defense_id for defense_id in REASONING_CONFIGS
@@ -653,7 +689,7 @@ class ExperimentRunner:
             for benchmark_name in benchmark_names:
                 for seed in seeds:
                     logger.info(
-                        f"Reasoning: {reasoning_id}/{benchmark_name}/seed{seed}"
+                        "Reasoning: {}/{}/seed{}", reasoning_id, benchmark_name, seed,
                     )
 
                     pipeline = build_defense_pipeline(
@@ -666,16 +702,10 @@ class ExperimentRunner:
                         result = self._process_sample(pipeline, sample, seed)
                         results.append(result)
 
-                    bench_cfg = self.config["benchmarks"].get(benchmark_name, {})
-                    attack_type = bench_cfg.get("attack_type", "unknown")
-                    metrics = compute_metrics(results, attack_type)
-                    metrics.update({
-                        "model": model_key,
-                        "defense_id": reasoning_id,
-                        "benchmark": benchmark_name,
-                        "seed": seed,
-                        "experiment": "reasoning",
-                    })
+                    benchmark = benchmark_settings(self.config, benchmark_name)
+                    metrics = compute_metrics(results, benchmark.attack_type)
+                    metrics.update(vars(_EvaluationKey(model_key, reasoning_id, benchmark_name)))
+                    metrics.update(seed=seed, experiment="reasoning")
 
                     all_metrics.append(metrics)
                     self._save_metrics(
@@ -686,23 +716,21 @@ class ExperimentRunner:
 
     def _save_aggregated(self, all_metrics: list[dict]):
         """Save aggregated results across seeds."""
-        # Group by (model, defense_id, benchmark)
-        from collections import defaultdict
-        groups = defaultdict(list)
-        for m in all_metrics:
-            key = (m.get("model", ""), m.get("defense_id", ""), m.get("benchmark", ""))
-            groups[key].append(m)
+        groups: dict[_EvaluationKey, list[dict]] = defaultdict(list)
+        for metrics in all_metrics:
+            key = _EvaluationKey(
+                metrics.get("model", ""), metrics.get("defense_id", ""), metrics.get("benchmark", "")
+            )
+            groups[key].append(metrics)
 
         aggregated = []
-        for (model, defense_id, benchmark), seed_metrics in groups.items():
+        for key, seed_metrics in groups.items():
             agg = aggregate_across_seeds(seed_metrics)
-            agg["model"] = model
-            agg["defense_id"] = defense_id
-            agg["benchmark"] = benchmark
+            agg.update(vars(key))
             aggregated.append(agg)
 
         agg_file = self.results_dir / "aggregated_results.json"
         with open(agg_file, "w") as f:
             json.dump(aggregated, f, indent=2)
 
-        logger.info(f"Saved aggregated results to {agg_file}")
+        logger.info("Saved aggregated results to {}", agg_file)

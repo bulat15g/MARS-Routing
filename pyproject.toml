@@ -11,15 +11,17 @@ requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE", "LICENSE-NOTE.md"]
 authors = [{name = "Bulat Nutfullin", email = "bulat15g@users.noreply.github.com"}]
-dependencies = ["numpy>=1.24", "Pillow>=9.0", "PyYAML>=6.0"]
+dependencies = ["numpy>=1.24", "Pillow>=9.0", "loguru>=0.7.0"]
 
 [project.optional-dependencies]
 calibration = ["scikit-learn>=1.3,<2"]
-test = ["pytest>=7.0", "scikit-learn>=1.3,<2"]
+test = ["pytest>=7.0", "PyYAML>=6.0", "scikit-learn>=1.3,<2"]
+yaml = ["PyYAML>=6.0"]
+coco = ["pycocoevalcap"]
 inference = [
   "torch>=2.10.0", "torchvision", "transformers>=4.52.0",
   "accelerate>=0.28.0", "vllm>=0.18.0", "huggingface-hub>=0.21.0",
-  "qwen-vl-utils", "openai>=1.12.0",
+  "qwen-vl-utils", "openai>=1.12.0", "PyYAML>=6.0",
 ]
 
 [project.urls]

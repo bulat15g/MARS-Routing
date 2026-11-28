@@ -1,0 +1,340 @@
+"""Validated settings for the reference runner and YAML model loader."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from copy import deepcopy
+from dataclasses import dataclass, field
+from numbers import Integral, Real
+from os import PathLike
+from typing import Any, TypeVar
+
+from mars_routing.errors import InvalidConfigError
+
+
+ConfigMapping = Mapping[str, Any]
+PathValue = str | PathLike[str]
+ModelConfigT = TypeVar("ModelConfigT")
+
+
+def _mapping(value: object, path: str) -> ConfigMapping:
+    if not isinstance(value, Mapping):
+        raise InvalidConfigError(f"{path} must be a mapping")
+    return value
+
+
+def _field(value: Any, types: type | tuple[type, ...], path: str) -> Any:
+    if not isinstance(value, types):
+        raise InvalidConfigError(f"invalid value for {path}")
+    return value
+
+
+def _read(
+    data: ConfigMapping, key: str, default: Any, types: type | tuple[type, ...], path: str
+) -> Any:
+    return _field(data.get(key, default), types, f"{path}.{key}")
+
+
+@dataclass(frozen=True)
+class HardwareSettings:
+    gpus: int = 1
+    gpu_memory_utilization: float = 0.95
+
+    @classmethod
+    def from_mapping(cls, value: object) -> "HardwareSettings":
+        data = _mapping(value, "hardware")
+        return cls(
+            gpus=_read(data, "gpus", 1, Integral, "hardware"),
+            gpu_memory_utilization=_read(
+                data, "gpu_memory_utilization", 0.95, Real, "hardware"
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class ModelSettings:
+    name: str
+    local_path: PathValue
+    quantization: str | None
+    dtype: str
+    backend: str
+    allow_backend_fallback: bool
+    allow_download: bool
+    max_model_len: int | None
+    trust_remote_code: bool
+    prompt_policy: str
+
+    @classmethod
+    def from_mapping(cls, value: object, model_key: str) -> "ModelSettings":
+        path = f"models.{model_key}"
+        data = _mapping(value, path)
+        name = _field(data["name"], str, f"{path}.name")
+        return cls(
+            name=name,
+            local_path=_read(data, "local_path", name, (str, PathLike), path),
+            quantization=_read(data, "quantization", None, (str, type(None)), path),
+            dtype=_read(data, "dtype", "bfloat16", str, path),
+            backend=_read(data, "backend", "vllm", str, path),
+            allow_backend_fallback=_read(data, "allow_backend_fallback", False, bool, path),
+            allow_download=_read(data, "allow_download", False, bool, path),
+            max_model_len=_read(data, "max_model_len", 4096, (Integral, type(None)), path),
+            trust_remote_code=_read(data, "trust_remote_code", True, bool, path),
+            prompt_policy=_read(data, "prompt_policy", "model", str, path),
+        )
+
+    def build(
+        self, factory: Callable[..., ModelConfigT], hardware: HardwareSettings
+    ) -> ModelConfigT:
+        return factory(
+            name=self.name,
+            local_path=self.local_path,
+            quantization=self.quantization,
+            dtype=self.dtype,
+            backend=self.backend,
+            allow_backend_fallback=self.allow_backend_fallback,
+            allow_download=self.allow_download,
+            max_model_len=self.max_model_len,
+            trust_remote_code=self.trust_remote_code,
+            tensor_parallel_size=hardware.gpus,
+            gpu_memory_utilization=hardware.gpu_memory_utilization,
+            prompt_policy=self.prompt_policy,
+        )
+
+
+def build_model_config(
+    config: ExecutionConfig | ConfigMapping, model_key: str, factory: Callable[..., ModelConfigT]
+) -> ModelConfigT:
+    """Build a model's public config without importing or binding its class."""
+    if isinstance(config, ExecutionConfig):
+        return config.models[model_key].build(factory, config.hardware)
+    data = _mapping(config, "config")
+    model = _mapping(data["models"], "models")[model_key]
+    settings = ModelSettings.from_mapping(model, model_key)
+    hardware = HardwareSettings.from_mapping(data.get("hardware", {}))
+    return settings.build(factory, hardware)
+
+
+@dataclass(frozen=True)
+class ExperimentSettings:
+    results_dir: PathValue
+    checkpoint_dir: PathValue
+    seeds: list[int] | tuple[int, ...]
+
+    @classmethod
+    def from_mapping(
+        cls, value: object, *, results_dir: PathValue | None, checkpoint_dir: PathValue | None
+    ) -> "ExperimentSettings":
+        data = _mapping(value, "experiment")
+        paths = (str, PathLike)
+        seeds = _field(data["seeds"], (list, tuple), "experiment.seeds")
+        for seed in seeds:
+            _field(seed, int, "experiment.seeds item")
+        return cls(
+            results_dir=_field(results_dir or data["results_dir"], paths, "experiment.results_dir"),
+            checkpoint_dir=_field(
+                checkpoint_dir or data["checkpoint_dir"], paths, "experiment.checkpoint_dir"
+            ),
+            seeds=seeds,
+        )
+
+
+@dataclass(frozen=True)
+class BenchmarkSettings:
+    num_samples: int | None
+    attack_type: str | None
+    raw: ConfigMapping
+
+    @classmethod
+    def from_mapping(cls, value: object, name: str) -> "BenchmarkSettings":
+        path = f"benchmarks.{name}"
+        data = _mapping(value, path)
+        return cls(
+            num_samples=_read(data, "num_samples", 100, (int, type(None)), path),
+            attack_type=_read(data, "attack_type", "unknown", (str, type(None)), path),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True)
+class BenchmarkSuiteSettings:
+    data_root: PathValue
+    allow_synthetic: bool
+    named: dict[str, BenchmarkSettings]
+
+    @classmethod
+    def from_mapping(
+        cls, value: object, *, data_root: PathValue | None
+    ) -> "BenchmarkSuiteSettings":
+        data = _mapping(value, "benchmarks")
+        configured_root = data["data_root"]
+        return cls(
+            data_root=_field(
+                configured_root if data_root is None else data_root,
+                (str, PathLike),
+                "benchmarks.data_root",
+            ),
+            allow_synthetic=_read(data, "allow_synthetic", False, bool, "benchmarks"),
+            named={name: BenchmarkSettings.from_mapping(data[name], name)
+                   for name in benchmark_names(data)},
+        )
+
+
+def benchmark_names(data: ConfigMapping) -> list[str]:
+    """Return benchmark entries in their configured order."""
+    return [name for name in data if name not in {"data_root", "allow_synthetic"}]
+
+
+def benchmark_settings(data: ExecutionConfig | ConfigMapping, name: str) -> BenchmarkSettings:
+    if isinstance(data, ExecutionConfig):
+        return data.benchmarks.named.get(name, _DEFAULT_BENCHMARK)
+    benchmarks = _mapping(data["benchmarks"], "benchmarks")
+    return BenchmarkSettings.from_mapping(benchmarks.get(name, {}), name)
+
+
+_DEFAULT_BENCHMARK = BenchmarkSettings(num_samples=100, attack_type="unknown", raw={})
+
+
+@dataclass(frozen=True)
+class JudgeSettings:
+    enabled: bool
+    openai_model: str
+    allow_keyword_fallback: bool
+
+    @classmethod
+    def from_mapping(cls, value: object, *, enabled: bool | None) -> "JudgeSettings":
+        path = "safety_judge"
+        data = _mapping(value, path)
+        return cls(
+            enabled=_field(data.get("enabled", False) if enabled is None else enabled,
+                           bool, f"{path}.enabled"),
+            openai_model=_read(data, "openai_model", "gpt-4o-mini", str, path),
+            allow_keyword_fallback=_read(data, "allow_keyword_fallback", False, bool, path),
+        )
+
+
+@dataclass(frozen=True)
+class RapGuardSettings:
+    rationale_template: str | None
+    self_check_prompt: str | None
+    max_retries: int
+
+    @classmethod
+    def from_mapping(cls, data: ConfigMapping, path: str) -> "RapGuardSettings":
+        return cls(
+            rationale_template=_read(data, "rationale_template", None, (str, type(None)), path),
+            self_check_prompt=_read(data, "self_check_prompt", None, (str, type(None)), path),
+            max_retries=_read(data, "max_retries", 2, int, path),
+        )
+
+
+@dataclass(frozen=True)
+class AdaShieldSettings:
+    mode: str
+
+    @classmethod
+    def from_mapping(
+        cls, data: ConfigMapping, path: str, *, key: str = "adashield_mode"
+    ) -> "AdaShieldSettings":
+        return cls(mode=_read(data, key, "static", str, path))
+
+
+@dataclass(frozen=True)
+class SmoothVLMSettings:
+    num_samples: int
+    mask_prob: float
+    patch_size: int
+
+    @classmethod
+    def from_mapping(cls, data: ConfigMapping, path: str) -> "SmoothVLMSettings":
+        return cls(
+            num_samples=_read(data, "num_samples", 10, int, path),
+            mask_prob=_read(data, "mask_prob", 0.3, (int, float), path),
+            patch_size=_read(data, "patch_size", 16, int, path),
+        )
+
+
+@dataclass(frozen=True)
+class EntropyGateSettings:
+    threshold: float
+
+    @classmethod
+    def from_overrides(cls, data: ConfigMapping) -> "EntropyGateSettings":
+        return cls(threshold=_read(data, "entropy_threshold", 0.65, (int, float),
+                                   "defense_overrides"))
+
+
+@dataclass(frozen=True)
+class ConsistencySettings:
+    num_samples: int
+    temperature: float
+
+    @classmethod
+    def from_overrides(cls, data: ConfigMapping) -> "ConsistencySettings":
+        return cls(
+            num_samples=_read(data, "consistency_samples", 5, int, "defense_overrides"),
+            temperature=_read(data, "consistency_temperature", 0.7, (int, float),
+                              "defense_overrides"),
+        )
+
+
+@dataclass(frozen=True)
+class DefenseSettings:
+    implementation: str | None
+    rapguard: RapGuardSettings
+    adashield: AdaShieldSettings
+    smoothvlm: SmoothVLMSettings
+
+    @classmethod
+    def from_mapping(cls, data: ConfigMapping) -> "DefenseSettings":
+        implementation = data.get("adapter_implementation")
+        if implementation not in (None, "measured", "faithful"):
+            raise InvalidConfigError("implementation must be 'measured' or 'faithful'")
+        params = _mapping(data.get("defense_params", {}), "defense_params")
+        rapguard = "defense_params.rapguard"
+        adashield = "defense_params.adashield"
+        smoothvlm = "defense_params.smoothvlm"
+        return cls(
+            implementation=implementation,
+            rapguard=RapGuardSettings.from_mapping(_mapping(params.get("rapguard", {}), rapguard),
+                                                   rapguard),
+            adashield=AdaShieldSettings.from_mapping(
+                _mapping(params.get("adashield", {}), adashield), adashield, key="mode"),
+            smoothvlm=SmoothVLMSettings.from_mapping(
+                _mapping(params.get("smoothvlm", {}), smoothvlm), smoothvlm),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionConfig:
+    experiment: ExperimentSettings
+    hardware: HardwareSettings
+    models: dict[str, ModelSettings]
+    benchmarks: BenchmarkSuiteSettings
+    judge: JudgeSettings
+    defenses: DefenseSettings
+    # Manifest identity depends on explicitly supplied fields and extension values.
+    manifest_source: ConfigMapping = field(repr=False, compare=False)
+
+    @classmethod
+    def from_mapping(
+        cls,
+        value: object,
+        *,
+        results_dir: PathValue | None = None,
+        checkpoint_dir: PathValue | None = None,
+        data_root: PathValue | None = None,
+        use_gpt_judge: bool | None = None,
+    ) -> "ExecutionConfig":
+        data = deepcopy(dict(_mapping(value, "config")))
+        models = _mapping(data.get("models", {}), "models")
+        return cls(
+            experiment=ExperimentSettings.from_mapping(
+                data["experiment"], results_dir=results_dir, checkpoint_dir=checkpoint_dir
+            ),
+            hardware=HardwareSettings.from_mapping(data.get("hardware", {})),
+            models={name: ModelSettings.from_mapping(model, name) for name, model in models.items()},
+            benchmarks=BenchmarkSuiteSettings.from_mapping(data["benchmarks"], data_root=data_root),
+            judge=JudgeSettings.from_mapping(data.get("safety_judge", {}), enabled=use_gpt_judge),
+            defenses=DefenseSettings.from_mapping(data),
+            manifest_source=data,
+        )

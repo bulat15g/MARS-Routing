@@ -32,7 +32,12 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           mars-routing-demo
-          python -I -c 'from mars_routing.series_policy import DEFAULT_SERIES_POLICY, load_series_policy; load_series_policy(DEFAULT_SERIES_POLICY)'
+          python -I - <<'PY'
+          from mars_routing.series_policy import DEFAULT_SERIES_POLICY, load_series_policy_record
+
+          policy = load_series_policy_record(DEFAULT_SERIES_POLICY)
+          assert policy.policy_sha256 == "4b5fa03164d9ed85f25560eb3064f72c814dc747339ac4c8c30ff4a9de462be3"
+          PY
       - name: Run CPU tests
         env:
           PYTHONPATH: src

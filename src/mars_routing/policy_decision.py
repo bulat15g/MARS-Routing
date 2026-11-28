@@ -1,11 +1,15 @@
 """Frozen-holdout deployment decisions and descriptive grouped OOF evaluation."""
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 import numpy as np
 
-from mars_routing.policy_tables import (INPUT_TYPES, _row_outcomes, _row_labels, build_routing_table_rows,
-                            row_policy_value)
+from mars_routing._routing_records import AttackType, ModelTier
+from mars_routing.errors import InvalidConfigError
+from mars_routing.policy_tables import (
+    INPUT_TYPES, _row_outcomes, _row_labels, build_routing_table_rows, row_policy_value,
+)
 from mars_routing.route_selection import ROUTE_ORDER, feasible_routes, finite_number
 
 
@@ -84,15 +88,42 @@ def grouped_bootstrap_lower(differences, populations, components, *, weight,
     return lower, rejected
 
 
+@dataclass(frozen=True, slots=True)
+class _FittedPolicies:
+    table: dict[str, str]
+    constant: str
+
+
+@dataclass(frozen=True, slots=True)
+class _PolicyData:
+    values: tuple[Mapping[str, float], ...]
+    predictions: tuple[str, ...]
+    populations: tuple[str, ...]
+    components: tuple[str, ...]
+    cells: tuple[str, ...]
+    feasible: tuple[str, ...]
+    weight: float
+
+    def fit(self, indices: Sequence[int]) -> _FittedPolicies:
+        rows = [self.values[i] for i in indices]
+        labels = [self.predictions[i] for i in indices]
+        weights = _population_weights([self.populations[i] for i in indices], self.weight)
+        table = build_routing_table_rows(rows, labels, weights=weights, prediction_types=self.cells)
+        constant = max(self.feasible, key=lambda r: row_policy_value(
+            dict.fromkeys(self.cells, r), rows, labels, weights=weights))
+        return _FittedPolicies(table, constant)
+
+
 def _prepare_policy(outcomes, predictions, populations, components, *, weight, alpha,
-                    n_folds, n_bootstrap, seed, latency_budget, latency_costs):
+                    n_folds, n_bootstrap, seed, latency_budget, latency_costs) -> _PolicyData:
     weight, alpha = finite_number(weight, "weight"), finite_number(alpha, "alpha")
     if not 0 <= weight <= 1 or not 0 < alpha < 1:
         raise ValueError("weight must be in [0,1] and alpha in (0,1)")
     if (type(n_folds) is not int or n_folds < 2 or type(n_bootstrap) is not int
             or n_bootstrap < 1 or type(seed) is not int or not 0 <= seed < 2**32):
         raise ValueError("invalid folds, bootstrap count, or seed")
-    values, _, routes = _row_outcomes(outcomes, None)
+    paired = _row_outcomes(outcomes, None)
+    values = paired.values
     predictions = _row_labels(predictions, len(values), "predictions")
     if any(not 0 <= value <= 1 for row in values for value in row.values()):
         raise ValueError("endpoint outcomes must lie in [0,1]")
@@ -105,20 +136,10 @@ def _prepare_policy(outcomes, predictions, populations, components, *, weight, a
         raise ValueError("unsupported population")
     if any(not isinstance(g, str) or not g for g in components):
         raise ValueError("components require nonempty string IDs")
-    feasible = feasible_routes(routes, latency_budget, latency_costs)
-    values = [{r: row[r] for r in feasible} for row in values]
-    cells = sorted(INPUT_TYPES)  # fixed vocabulary; no held-out signal discovery
-
-    def fit(indices):
-        rows = [values[i] for i in indices]
-        labels = [predictions[i] for i in indices]
-        weights = _population_weights([populations[i] for i in indices], weight)
-        table = build_routing_table_rows(rows, labels, weights=weights, prediction_types=cells)
-        constant = max(feasible, key=lambda r: row_policy_value(
-            dict.fromkeys(cells, r), rows, labels, weights=weights))
-        return table, constant
-
-    return values, predictions, populations, components, cells, fit
+    feasible = feasible_routes(paired.routes, latency_budget, latency_costs)
+    values = tuple({r: row[r] for r in feasible} for row in values)
+    cells = tuple(sorted(INPUT_TYPES))  # fixed vocabulary; no held-out signal discovery
+    return _PolicyData(values, tuple(predictions), tuple(populations), tuple(components), cells, feasible, weight)
 
 
 def decide_policy(outcomes, predictions, populations, components, *, holdout_components,
@@ -134,10 +155,11 @@ def decide_policy(outcomes, predictions, populations, components, *, holdout_com
     data assumptions; the bootstrap field is descriptive and does not decide.
     """
     n_folds = 2  # preparation validation; this procedure uses one frozen split
-    values, predictions, populations, components, cells, fit = _prepare_policy(
+    data = _prepare_policy(
         outcomes, predictions, populations, components, weight=weight, alpha=alpha,
         n_folds=n_folds, n_bootstrap=n_bootstrap, seed=seed,
         latency_budget=latency_budget, latency_costs=latency_costs)
+    components = data.components
     if (not isinstance(holdout_components, (list, tuple, set, frozenset))
             or not holdout_components
             or any(not isinstance(g, str) for g in holdout_components)
@@ -147,12 +169,13 @@ def decide_policy(outcomes, predictions, populations, components, *, holdout_com
     held_groups = set(holdout_components)
     held = [i for i, g in enumerate(components) if g in held_groups]
     train = [i for i, g in enumerate(components) if g not in held_groups]
-    table, constant = fit(train)
-    held_populations = [populations[i] for i in held]
+    fitted = data.fit(train)
+    table, constant = fitted.table, fitted.constant
+    held_populations = [data.populations[i] for i in held]
     held_ids = [components[i] for i in held]
     weights = _population_weights(held_populations, weight)
-    table_y = [values[i][table[predictions[i]]] for i in held]
-    constant_y = [values[i][constant] for i in held]
+    table_y = [data.values[i][table[data.predictions[i]]] for i in held]
+    constant_y = [data.values[i][constant] for i in held]
     difference = [left - right for left, right in zip(table_y, constant_y)]
     estimate = math.fsum(w * d for w, d in zip(weights, difference))
     masses = {g: math.fsum(w for w, g0 in zip(weights, held_ids) if g0 == g)
@@ -165,7 +188,7 @@ def decide_policy(outcomes, predictions, populations, components, *, holdout_com
     use_table = lower > 0
     return {"decision": "table" if use_table else "constant", "table": table,
             "constant_route": constant, "selected": table if use_table else constant,
-            "deployment_table": table if use_table else dict.fromkeys(cells, constant),
+            "deployment_table": table if use_table else dict.fromkeys(data.cells, constant),
             "estimate": estimate, "lower_bound": lower, "bootstrap_lower_bound": bootstrap,
             "table_value": math.fsum(w * y for w, y in zip(weights, table_y)),
             "constant_value": math.fsum(w * y for w, y in zip(weights, constant_y)),
@@ -191,15 +214,18 @@ def describe_policy_oof(outcomes, predictions, populations, components, *, weigh
     Returned candidates are refitted on all supplied rows for description only.
     Use decide_policy with an externally frozen holdout to make a decision.
     """
-    values, predictions, populations, components, cells, fit = _prepare_policy(
+    data = _prepare_policy(
         outcomes, predictions, populations, components, weight=weight, alpha=alpha,
         n_folds=n_folds, n_bootstrap=n_bootstrap, seed=seed,
         latency_budget=latency_budget, latency_costs=latency_costs)
+    values, predictions = data.values, data.predictions
+    populations, components = data.populations, data.components
     split = _component_folds(components, populations, n_folds, seed)
     difference = [None] * len(values)
     table_y, constant_y, fold_log = [None] * len(values), [None] * len(values), []
     for train, held in split:
-        table, constant = fit(train)
+        fitted = data.fit(train)
+        table, constant = fitted.table, fitted.constant
         _population_weights([populations[i] for i in held], weight)
         for i in held:
             table_y[i] = values[i][table[predictions[i]]]
@@ -214,8 +240,8 @@ def describe_policy_oof(outcomes, predictions, populations, components, *, weigh
     lower, rejected = grouped_bootstrap_lower(
         difference, populations, components, weight=weight, alpha=alpha,
         n_bootstrap=n_bootstrap, seed=seed)
-    table, constant = fit(list(range(len(values))))
-    return {"descriptive_refit_table": table, "descriptive_refit_constant": constant,
+    fitted = data.fit(range(len(values)))
+    return {"descriptive_refit_table": fitted.table, "descriptive_refit_constant": fitted.constant,
             "estimate": estimate, "bootstrap_lower_quantile": lower,
             "table_value": math.fsum(w * y for w, y in zip(weights, table_y)),
             "constant_value": math.fsum(w * y for w, y in zip(weights, constant_y)),
@@ -233,9 +259,6 @@ def deployment_routing_table(decision, tiers):
     supplies all three runtime tier labels to deploy that same decision across
     those labels. This helper neither fits outcomes nor changes the decision.
     """
-    from collections.abc import Mapping
-    from mars_routing.errors import InvalidConfigError
-    from mars_routing.routing import AttackType, ModelTier
     try:
         labels = tuple(ModelTier(tier) for tier in tiers)
     except (TypeError, ValueError) as exc:

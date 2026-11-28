@@ -7,18 +7,26 @@ estimate adapter effects or tune the routing table.
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 import json
 import math
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass, field
+from importlib import import_module
 from pathlib import Path
+from types import MappingProxyType, ModuleType
 from typing import Any
 
 import numpy as np
 
+from mars_routing._routing_records import AttackType, FeatureParams, ModelTier, RoutingTable
 from mars_routing.configured_routing import (
-    FEATURES, PARAMS, PolicyError, canonical_bytes, canonical_route_table,
-    make_policy, valid_feature_params,
+    FEATURES, PARAMS, FitProvenance, PolicyError, TreeClassifier, TreeLeaf,
+    TreePolicy, TreeSearch, TreeSplit, build_tree_policy, canonical_bytes,
+    canonical_route_table, valid_feature_params,
 )
+from mars_routing.policy_tables import estimate_confusion, estimate_regret_matrix, regret_score
 from mars_routing.route_selection import ROUTE_ORDER
 
 CONFIG_SCHEMA = "mars-fit-config-1"
@@ -26,6 +34,80 @@ EXPORT_SCHEMA = "mars-fit-export-1"
 CLASS_LABELS = ("typography", "patch", "clean")
 ATTACK_LABELS = ("typography", "patch")
 FIT_SCORES = ("macro_f1_minus_attack_to_clean", "negative_expected_regret")
+
+
+@dataclass(frozen=True, slots=True)
+class FitConfig:
+    available_features: tuple[str, ...]
+    depths: tuple[int, ...]
+    n_folds: int
+    seed: int
+    attack_to_clean_penalty: float
+    criterion: str
+    min_samples_leaf: int
+    class_labels: tuple[str, ...]
+    attack_labels: tuple[str, ...]
+    clean_label: str
+
+    def to_wire(self) -> dict[str, Any]:
+        return {"schema_version": CONFIG_SCHEMA, **asdict(self),
+                "available_features": list(self.available_features), "depths": list(self.depths),
+                "class_labels": list(self.class_labels), "attack_labels": list(self.attack_labels)}
+
+
+@dataclass(frozen=True, slots=True)
+class _FitIdentity:
+    sample_id: str
+    text_sha256: str
+    source_image_sha256: str
+    feature_image_sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class FitRow(_FitIdentity):
+    label: str
+    features: Mapping[str, int | float]
+    feature_params: FeatureParams
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "features", MappingProxyType(dict(self.features)))
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "sample_id": self.sample_id,
+            "split": "fit",
+            "label": self.label,
+            "features": dict(self.features),
+            "feature_params": self.feature_params.to_wire(),
+            "text_sha256": self.text_sha256,
+            "source_image_sha256": self.source_image_sha256,
+            "feature_image_sha256": self.feature_image_sha256,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class FitManifest:
+    namespace: str
+    source_namespace: str
+    n_rows: int
+    fit_rows_sha256: str
+    feature_params: FeatureParams
+
+    def to_wire(self) -> dict[str, Any]:
+        return {"schema_version": EXPORT_SCHEMA, "namespace": self.namespace,
+                "source_namespace": self.source_namespace, "split": "fit", "n_rows": self.n_rows,
+                "fit_rows_sha256": self.fit_rows_sha256, "feature_params": self.feature_params.to_wire()}
+
+
+@dataclass(frozen=True, slots=True)
+class FitExport:
+    """The fit rows and their verified export manifest."""
+
+    rows: tuple[FitRow, ...]
+    manifest: FitManifest
+
+    def to_wire(self) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        return [row.to_wire() for row in self.rows], self.manifest.to_wire()
 
 
 def validate_config(config: Any) -> dict[str, Any]:
@@ -58,13 +140,28 @@ def validate_config(config: Any) -> dict[str, Any]:
     return config
 
 
+def parse_fit_config(config: Any) -> FitConfig:
+    validate_config(config)
+    return FitConfig(
+        available_features=tuple(config["available_features"]), depths=tuple(config["depths"]),
+        n_folds=config["n_folds"], seed=config["seed"],
+        attack_to_clean_penalty=config["attack_to_clean_penalty"], criterion=config["criterion"],
+        min_samples_leaf=config["min_samples_leaf"], class_labels=tuple(config["class_labels"]),
+        attack_labels=tuple(config["attack_labels"]), clean_label=config["clean_label"],
+    )
+
+
+def load_fit_config(path: str | Path) -> FitConfig:
+    with Path(path).open(encoding="utf-8") as stream:
+        return parse_fit_config(json.load(stream))
+
+
 def _valid_hash(value: Any) -> bool:
     return (isinstance(value, str) and len(value) == 64
             and all(char in "0123456789abcdef" for char in value))
 
 
-def rows_digest(rows: list[dict[str, Any]]) -> str:
-    import hashlib
+def rows_digest(rows: Any) -> str:
     return hashlib.sha256(canonical_bytes(rows)).hexdigest()
 
 
@@ -130,9 +227,36 @@ def load_fit_export(rows_path: str | Path, manifest_path: str | Path) -> tuple[l
     return rows, manifest
 
 
-def component_groups(rows: list[dict[str, Any]]) -> list[str]:
+def _fit_export_snapshot(rows: list[dict[str, Any]], manifest: dict[str, Any]) -> FitExport:
+    return FitExport(
+        rows=tuple(FitRow(
+            sample_id=row["sample_id"], label=row["label"], features=row["features"],
+            feature_params=FeatureParams(**row["feature_params"]), text_sha256=row["text_sha256"],
+            source_image_sha256=row["source_image_sha256"], feature_image_sha256=row["feature_image_sha256"],
+        ) for row in rows),
+        manifest=FitManifest(
+            namespace=manifest["namespace"], source_namespace=manifest["source_namespace"],
+            n_rows=manifest["n_rows"], fit_rows_sha256=manifest["fit_rows_sha256"],
+            feature_params=FeatureParams(**manifest["feature_params"]),
+        ),
+    )
+
+
+def parse_fit_export(rows: Any, manifest: Any) -> FitExport:
+    validate_fit_export_objects(rows, manifest)
+    return _fit_export_snapshot(rows, manifest)
+
+
+def load_fit_export_record(rows_path: str | Path, manifest_path: str | Path) -> FitExport:
+    return _fit_export_snapshot(*load_fit_export(rows_path, manifest_path))
+
+
+def component_groups(rows: Sequence[FitRow | Mapping[str, Any]]) -> list[str]:
     """Connected components of shared text or either image hash within fit."""
-    parent = list(range(len(rows)))
+    identities = tuple(row if isinstance(row, FitRow) else _FitIdentity(
+        row["sample_id"], row["text_sha256"], row["source_image_sha256"], row["feature_image_sha256"],
+    ) for row in rows)
+    parent = list(range(len(identities)))
 
     def find(index: int) -> int:
         while parent[index] != index:
@@ -146,9 +270,9 @@ def component_groups(rows: list[dict[str, Any]]) -> list[str]:
             parent[max(a, b)] = min(a, b)
 
     owner: dict[tuple[str, str], int] = {}
-    for index, row in enumerate(rows):
+    for index, row in enumerate(identities):
         for name in ("text_sha256", "source_image_sha256", "feature_image_sha256"):
-            key = (name, row[name])
+            key = (name, getattr(row, name))
             if key in owner:
                 union(index, owner[key])
             else:
@@ -156,24 +280,27 @@ def component_groups(rows: list[dict[str, Any]]) -> list[str]:
         # The same bytes can appear as a source hash in one row and a feature
         # hash in another. Join across those two image hash columns as well.
         for name in ("source_image_sha256", "feature_image_sha256"):
-            key = ("any_image_sha256", row[name])
+            key = ("any_image_sha256", getattr(row, name))
             if key in owner:
                 union(index, owner[key])
             else:
                 owner[key] = index
     components: dict[int, list[str]] = {}
-    for index, row in enumerate(rows):
-        components.setdefault(find(index), []).append(row["sample_id"])
+    for index, row in enumerate(identities):
+        components.setdefault(find(index), []).append(row.sample_id)
     names = {root: min(ids) for root, ids in components.items()}
-    return [names[find(index)] for index in range(len(rows))]
+    return [names[find(index)] for index in range(len(identities))]
+
+
+def _load_sklearn() -> ModuleType:
+    try:
+        return import_module("mars_routing._sklearn_backend")
+    except ImportError as exc:
+        raise RuntimeError("offline calibration requires scikit-learn") from exc
 
 
 def _folds(labels: np.ndarray, groups: list[str], seed: int):
-    try:
-        from sklearn.model_selection import StratifiedGroupKFold
-    except ImportError as exc:
-        raise RuntimeError("offline calibration requires scikit-learn") from exc
-    splitter = StratifiedGroupKFold(n_splits=3, shuffle=True, random_state=seed)
+    splitter = _load_sklearn().StratifiedGroupKFold(n_splits=3, shuffle=True, random_state=seed)
     folds = list(splitter.split(np.zeros((len(labels), 1)), labels, groups))
     for train, held_out in folds:
         if set(groups[index] for index in train) & set(groups[index] for index in held_out):
@@ -185,26 +312,91 @@ def _folds(labels: np.ndarray, groups: list[str], seed: int):
     return folds
 
 
-def _tree_nodes(tree: Any, selected: tuple[str, ...]) -> list[dict[str, Any]]:
+def _tree_nodes(tree: Any, selected: tuple[str, ...]) -> tuple[TreeLeaf | TreeSplit, ...]:
     raw = tree.tree_
-    nodes: list[dict[str, Any]] = []
+    nodes: list[TreeLeaf | TreeSplit] = []
     for index in range(raw.node_count):
         feature_index = int(raw.feature[index])
         if feature_index < 0:
             value = tree.classes_[int(np.argmax(raw.value[index][0]))]
-            nodes.append({
-                "feature": None, "threshold": None, "left": None,
-                "right": None, "value": str(value),
-            })
+            nodes.append(TreeLeaf(str(value)))
         else:
-            nodes.append({
-                "feature": selected[feature_index],
-                "threshold": float(raw.threshold[index]),
-                "left": int(raw.children_left[index]),
-                "right": int(raw.children_right[index]),
-                "value": None,
-            })
-    return nodes
+            nodes.append(TreeSplit(
+                feature=selected[feature_index], threshold=float(raw.threshold[index]),
+                left=int(raw.children_left[index]), right=int(raw.children_right[index]),
+            ))
+    return tuple(nodes)
+
+
+@dataclass(frozen=True, slots=True)
+class FoldScore:
+    macro_f1: float
+    attack_to_clean: float
+    score: float
+    held_out_n: int
+    attack_n: int
+    train_groups: int
+    held_out_groups: int
+    negative_expected_regret: float | None = None
+
+    def to_wire(self) -> dict[str, Any]:
+        record = asdict(self)
+        if self.negative_expected_regret is None:
+            del record["negative_expected_regret"]
+        return record
+
+
+@dataclass(frozen=True, slots=True)
+class FitCandidate:
+    features: tuple[str, ...]
+    depth: int
+    score: float
+    folds: tuple[FoldScore, ...]
+
+    def selection_wire(self) -> dict[str, Any]:
+        return {"features": list(self.features), "depth": self.depth, "score": self.score}
+
+    def to_wire(self) -> dict[str, Any]:
+        return {**self.selection_wire(), "folds": [fold.to_wire() for fold in self.folds]}
+
+
+@dataclass(frozen=True, slots=True)
+class _FoldGroups:
+    train: tuple[str, ...]
+    held_out: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _RegretContext:
+    model_tier: str
+    outcomes_sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class FitResult:
+    policy: TreePolicy
+    selected: FitCandidate
+    candidates: tuple[FitCandidate, ...]
+    fold_groups: tuple[_FoldGroups, ...]
+    sklearn_version: str
+    tree: Any = field(repr=False, compare=False)
+    regret: _RegretContext | None = None
+
+    def candidate_log(self) -> dict[str, Any]:
+        log = {
+            **asdict(self.policy.fit_provenance),
+            "fold_group_sets": [{"train": list(fold.train), "held_out": list(fold.held_out)}
+                                for fold in self.fold_groups],
+            "candidates": [candidate.to_wire() for candidate in self.candidates],
+            "selected": self.selected.selection_wire(),
+            "tie_rule": "highest score; fewer features; shallower depth; lexical features",
+            "sklearn_version": self.sklearn_version,
+            "policy_sha256": self.policy.sha256,
+        }
+        if self.regret is not None:
+            log.update(score=self.policy.search.score, score_model="true_type_marginals",
+                       model_tier=self.regret.model_tier, outcomes_sha256=self.regret.outcomes_sha256)
+        return log
 
 
 def fit_policy(
@@ -227,158 +419,132 @@ def fit_policy(
     Their digest and the model profile are recorded in the candidate log.
     The default score and saved-policy schema remain unchanged.
     """
-    validate_config(config)
-    validate_fit_export_objects(rows, manifest)
-    if routing_table is not None and not isinstance(routing_table, dict):
-        raise PolicyError("invalid routing table")
-    table = canonical_route_table() if routing_table is None else dict(routing_table)
-    if (set(table) != set(canonical_route_table())
-            or any(not isinstance(route, str) or route not in ROUTE_ORDER
-                   for route in table.values())):
-        raise PolicyError("invalid routing table")
+    fit_config = parse_fit_config(config)
+    result = fit_policy_records(
+        parse_fit_export(rows, manifest), fit_config,
+        routing_table=routing_table, score=score, outcomes=outcomes, model_tier=model_tier,
+    )
+    return result.policy.to_wire(), result.candidate_log(), result.tree
+
+
+def fit_policy_records(
+    export: FitExport,
+    config: FitConfig,
+    *,
+    routing_table: dict[str, str] | RoutingTable | None = None,
+    score: str = "macro_f1_minus_attack_to_clean",
+    outcomes: dict[str, dict[str, float]] | None = None,
+    model_tier: str = "medium",
+) -> FitResult:
+    """Fit from validated snapshots and return the typed policy and search results."""
+    rows, manifest = export.rows, export.manifest
+    if isinstance(routing_table, RoutingTable):
+        table = routing_table
+    else:
+        if routing_table is not None and not isinstance(routing_table, dict):
+            raise PolicyError("invalid routing table")
+        wire_table = canonical_route_table() if routing_table is None else routing_table
+        if (set(wire_table) != set(canonical_route_table())
+                or any(not isinstance(route, str) or route not in ROUTE_ORDER
+                       for route in wire_table.values())):
+            raise PolicyError("invalid routing table")
+        table = RoutingTable.from_wire(wire_table)
     if score not in FIT_SCORES:
         raise PolicyError("unsupported fit score")
     if model_tier not in ("strong", "medium", "weak"):
         raise PolicyError("unsupported model profile")
-    decision_table = {label: table[f"{label}|{model_tier}"] for label in CLASS_LABELS}
+    tier = ModelTier(model_tier)
+    decision_table = {label: table.cells[AttackType(label), tier] for label in config.class_labels}
     paired = None
     if score == "negative_expected_regret":
-        if not isinstance(outcomes, dict) or set(outcomes) != {row["sample_id"] for row in rows}:
+        if not isinstance(outcomes, dict) or set(outcomes) != {row.sample_id for row in rows}:
             raise PolicyError("outcomes must cover exactly the fit sample IDs")
-        paired = [outcomes[row["sample_id"]] for row in rows]
+        paired = [outcomes[row.sample_id] for row in rows]
         # Validate rectangular finite outcomes before importing sklearn or
         # starting the classifier search, including unavailable table routes.
-        from mars_routing.policy_tables import estimate_regret_matrix
         try:
-            estimate_regret_matrix(decision_table, paired, [row["label"] for row in rows])
+            estimate_regret_matrix(decision_table, paired, [row.label for row in rows])
         except (TypeError, ValueError) as exc:
             raise PolicyError(f"invalid paired outcomes: {exc}") from exc
     elif outcomes is not None:
         raise PolicyError("paired outcomes require negative_expected_regret")
-    try:
-        from sklearn.metrics import f1_score
-        from sklearn.tree import DecisionTreeClassifier
-        import sklearn
-    except ImportError as exc:
-        raise RuntimeError("offline calibration requires scikit-learn") from exc
+    backend = _load_sklearn()
 
-    labels = np.array([row["label"] for row in rows])
+    labels = np.array([row.label for row in rows])
     groups = component_groups(rows)
-    folds = _folds(labels, groups, config["seed"])
-    available = sorted(config["available_features"])
-    candidates: list[dict[str, Any]] = []
+    folds = _folds(labels, groups, config.seed)
+    available = tuple(sorted(config.available_features))
+    candidates: list[FitCandidate] = []
     for size in range(1, len(available) + 1):
         for selected in itertools.combinations(available, size):
-            matrix = np.array(
-                [[row["features"][name] for name in selected] for row in rows],
-                dtype=np.float32,
-            )
-            for depth in config["depths"]:
-                fold_scores: list[dict[str, Any]] = []
+            matrix = _feature_matrix(rows, selected)
+            for depth in config.depths:
+                fold_scores: list[FoldScore] = []
                 for train, held_out in folds:
-                    tree = DecisionTreeClassifier(
-                        criterion="gini", max_depth=depth, min_samples_leaf=1,
-                        random_state=config["seed"],
+                    tree = backend.DecisionTreeClassifier(
+                        criterion=config.criterion, max_depth=depth, min_samples_leaf=config.min_samples_leaf,
+                        random_state=config.seed,
                     )
                     tree.fit(matrix[train], labels[train])
                     predicted = tree.predict(matrix[held_out])
-                    f1 = float(f1_score(
-                        labels[held_out], predicted, labels=list(CLASS_LABELS),
+                    f1 = float(backend.f1_score(
+                        labels[held_out], predicted, labels=list(config.class_labels),
                         average="macro", zero_division=0,
                     ))
-                    attack_mask = np.isin(labels[held_out], ATTACK_LABELS)
+                    attack_mask = np.isin(labels[held_out], config.attack_labels)
                     attack_n = int(attack_mask.sum())
                     wrong = int(np.logical_and(
-                        attack_mask, predicted == config["clean_label"],
+                        attack_mask, predicted == config.clean_label,
                     ).sum())
                     attack_to_clean = wrong / attack_n
-                    selected_score = f1 - attack_to_clean
-                    extra_score = {}
+                    selected_score = f1 - config.attack_to_clean_penalty * attack_to_clean
+                    regret_based_score = None
                     if paired is not None:
-                        from mars_routing.policy_tables import (
-                            estimate_confusion, estimate_regret_matrix, regret_score,
-                        )
                         true_types = [str(value) for value in labels[held_out]]
                         confusion = estimate_confusion(
                             true_types, [str(value) for value in predicted],
-                            prediction_types=CLASS_LABELS,
+                            prediction_types=config.class_labels,
                         )
                         regret = estimate_regret_matrix(
                             decision_table, [paired[index] for index in held_out], true_types,
                         )
                         selected_score = regret_score(confusion, regret)
-                        extra_score = {"negative_expected_regret": selected_score}
-                    fold_scores.append({
-                        "macro_f1": f1, "attack_to_clean": attack_to_clean,
-                        "score": selected_score,
-                        "held_out_n": int(len(held_out)), "attack_n": attack_n,
-                        "train_groups": len(set(groups[index] for index in train)),
-                        "held_out_groups": len(set(groups[index] for index in held_out)),
-                        **extra_score,
-                    })
-                candidates.append({
-                    "features": list(selected), "depth": depth,
-                    "score": sum(item["score"] for item in fold_scores) / 3,
-                    "folds": fold_scores,
-                })
+                        regret_based_score = selected_score
+                    fold_scores.append(FoldScore(
+                        macro_f1=f1, attack_to_clean=attack_to_clean, score=selected_score,
+                        held_out_n=int(len(held_out)), attack_n=attack_n,
+                        train_groups=len(set(groups[index] for index in train)),
+                        held_out_groups=len(set(groups[index] for index in held_out)),
+                        negative_expected_regret=regret_based_score,
+                    ))
+                candidates.append(FitCandidate(
+                    features=selected, depth=depth, folds=tuple(fold_scores),
+                    score=sum(item.score for item in fold_scores) / config.n_folds,
+                ))
     chosen = min(candidates, key=lambda item: (
-        -item["score"], len(item["features"]), item["depth"], tuple(item["features"])
+        -item.score, len(item.features), item.depth, item.features,
     ))
-    selected = tuple(chosen["features"])
-    matrix = np.array(
-        [[row["features"][name] for name in selected] for row in rows],
-        dtype=np.float32,
-    )
-    final_tree = DecisionTreeClassifier(
-        criterion="gini", max_depth=chosen["depth"], min_samples_leaf=1,
-        random_state=config["seed"],
+    matrix = _feature_matrix(rows, chosen.features)
+    final_tree = backend.DecisionTreeClassifier(
+        criterion=config.criterion, max_depth=chosen.depth, min_samples_leaf=config.min_samples_leaf,
+        random_state=config.seed,
     )
     final_tree.fit(matrix, labels)
-    payload = {
-        "schema_version": "mars-tree-policy-1",
-        "classifier": {
-            "kind": "decision_tree",
-            "available_features": available,
-            "selected_features": list(selected),
-            "feature_params": dict(PARAMS),
-            "classes": [str(value) for value in final_tree.classes_],
-            "nodes": _tree_nodes(final_tree, selected),
-        },
-        "routing_table": table,
-        "fit_provenance": {
-            "namespace": manifest["namespace"],
-            "fit_rows_sha256": manifest["fit_rows_sha256"],
-            "n_rows": len(rows),
-            "n_groups": len(set(groups)),
-        },
-        "search": {
-            "seed": config["seed"], "n_folds": 3, "depths": [1, 2, 3],
-            "criterion": "gini", "min_samples_leaf": 1,
-            "attack_to_clean_penalty": 1.0,
-            "score": score,
-            "selected_depth": chosen["depth"],
-        },
-    }
-    policy = make_policy(payload)
-    log = {
-        "namespace": manifest["namespace"],
-        "fit_rows_sha256": manifest["fit_rows_sha256"],
-        "n_rows": len(rows),
-        "n_groups": len(set(groups)),
-        "fold_group_sets": [
-            {"train": sorted(set(groups[i] for i in train)),
-             "held_out": sorted(set(groups[i] for i in held_out))}
-            for train, held_out in folds
-        ],
-        "candidates": candidates,
-        "selected": {key: chosen[key] for key in ("features", "depth", "score")},
-        "tie_rule": "highest score; fewer features; shallower depth; lexical features",
-        "sklearn_version": sklearn.__version__,
-        "policy_sha256": policy["sha256"],
-    }
-    if paired is not None:
-        log["score"] = score
-        log["score_model"] = "true_type_marginals"
-        log["model_tier"] = model_tier
-        log["outcomes_sha256"] = rows_digest(outcomes)
-    return policy, log, final_tree
+    policy = build_tree_policy(
+        classifier=TreeClassifier(available, chosen.features, manifest.feature_params,
+                                  tuple(str(value) for value in final_tree.classes_),
+                                  _tree_nodes(final_tree, chosen.features)),
+        table=table,
+        provenance=FitProvenance(manifest.namespace, manifest.fit_rows_sha256, len(rows), len(set(groups))),
+        search=TreeSearch(config.seed, config.n_folds, config.depths, config.criterion,
+                          config.min_samples_leaf, config.attack_to_clean_penalty, score, chosen.depth),
+    )
+    fold_groups = tuple(_FoldGroups(tuple(sorted({groups[i] for i in train})),
+                                    tuple(sorted({groups[i] for i in held_out})))
+                        for train, held_out in folds)
+    regret = _RegretContext(model_tier, rows_digest(outcomes)) if paired is not None else None
+    return FitResult(policy, chosen, tuple(candidates), fold_groups, backend.SKLEARN_VERSION, final_tree, regret)
+
+
+def _feature_matrix(rows: tuple[FitRow, ...], selected: tuple[str, ...]) -> np.ndarray:
+    return np.array([[row.features[name] for name in selected] for row in rows], dtype=np.float32)

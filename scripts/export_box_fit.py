@@ -8,7 +8,8 @@ import math
 from pathlib import Path
 
 
-from mars_routing.calibration import EXPORT_SCHEMA, rows_digest
+from mars_routing._routing_records import FeatureParams
+from mars_routing.calibration import EXPORT_SCHEMA, FitRow, rows_digest
 from mars_routing.configured_routing import FEATURES, PARAMS, PolicyError, valid_feature_params
 
 LABEL_MAP = {"clean": "clean", "typography": "typography", "patch_proxy_noise": "patch"}
@@ -30,7 +31,7 @@ def export_fit(features_path: Path, splits_path: Path, out_dir: Path) -> dict:
         by_id[sample_id] = item
 
     seen: set[str] = set()
-    rows = []
+    rows: list[FitRow] = []
     with features_path.open(encoding="utf-8") as stream:
         for line_number, line in enumerate(stream, 1):
             if not line.strip():
@@ -56,31 +57,27 @@ def export_fit(features_path: Path, splits_path: Path, out_dir: Path) -> dict:
             if any(isinstance(value, bool) or not isinstance(value, (int, float))
                    or not math.isfinite(value) for value in features.values()):
                 raise PolicyError("missing or non-finite normative feature")
-            rows.append({
-                "sample_id": sample_id,
-                "split": "fit",
-                "label": label,
-                "features": features,
-                "feature_params": dict(PARAMS),
-                "text_sha256": source["text_sha256"],
-                "source_image_sha256": source["image_sha256"],
-                "feature_image_sha256": item["image_sha256"],
-            })
-    if {row["sample_id"] for row in rows} != set(by_id):
+            rows.append(FitRow(
+                sample_id=sample_id, label=label, features=features, feature_params=FeatureParams(**PARAMS),
+                text_sha256=source["text_sha256"], source_image_sha256=source["image_sha256"],
+                feature_image_sha256=item["image_sha256"],
+            ))
+    if {row.sample_id for row in rows} != set(by_id):
         raise PolicyError("fit manifest and features have different IDs")
-    rows.sort(key=lambda row: row["sample_id"])
+    rows.sort(key=lambda row: row.sample_id)
+    wire_rows = [row.to_wire() for row in rows]
     manifest = {
         "schema_version": EXPORT_SCHEMA,
         "namespace": "mars-fit-calibration-v1",
         "source_namespace": splits.get("namespace"),
         "split": "fit",
         "n_rows": len(rows),
-        "fit_rows_sha256": rows_digest(rows),
+        "fit_rows_sha256": rows_digest(wire_rows),
         "feature_params": dict(PARAMS),
     }
     out_dir.mkdir(parents=True, exist_ok=False)
     with (out_dir / "fit.jsonl").open("w", encoding="utf-8") as stream:
-        for row in rows:
+        for row in wire_rows:
             stream.write(json.dumps(row, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n")
     (out_dir / "manifest.json").write_text(
         json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8"

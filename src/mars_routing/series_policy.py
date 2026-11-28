@@ -5,12 +5,21 @@ Its public metadata is included in the integrity digest.
 Only three thresholds are marked calibrated by that file; the remaining
 threshold choices and fixed feature parameters retain their original status.
 """
+from __future__ import annotations
+
 import hashlib
 import json
+from collections.abc import Mapping
+from copy import deepcopy
+from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
+from typing import Any
+
 from PIL import Image
 
 from mars_routing import routing
+from mars_routing._routing_records import RoutingTable, RoutingThresholds
 from mars_routing.configured_routing import ConfiguredRun
 from mars_routing.defenses import build_defense_pipeline
 from mars_routing.errors import InvalidConfigError, InvalidInputError, InvalidProfileError, PipelinePhaseError
@@ -23,7 +32,20 @@ if not DEFAULT_SERIES_POLICY.is_file() and _PACKAGE_DIR.parent.name == "src":
     DEFAULT_SERIES_POLICY = _PACKAGE_DIR.parents[1] / "configs" / DEFAULT_SERIES_POLICY.name
 
 
-def validate_series_policy(policy):
+@dataclass(frozen=True, slots=True)
+class SeriesPolicy:
+    """Validated series routing data with a snapshot of its archival wire form."""
+
+    policy_sha256: str
+    thresholds: RoutingThresholds
+    routing_table: RoutingTable
+    _wire: Mapping[str, Any] = field(repr=False, compare=False)
+
+    def to_wire(self) -> dict[str, Any]:
+        return deepcopy(dict(self._wire))
+
+
+def validate_series_policy(policy: Any) -> dict[str, Any]:
     if not isinstance(policy, dict) or policy.get("schema_version") != 3:
         raise InvalidConfigError("expected a series schema-3 threshold policy")
     try:
@@ -46,7 +68,8 @@ def validate_series_policy(policy):
     return policy
 
 
-def load_series_policy(path):
+def load_series_policy(path: str | Path) -> dict[str, Any]:
+    """Load the mutable wire document for callers inspecting or editing JSON."""
     try:
         with Path(path).open(encoding="utf-8") as stream:
             return validate_series_policy(json.load(stream))
@@ -54,7 +77,25 @@ def load_series_policy(path):
         raise InvalidConfigError("cannot load series configuration") from exc
 
 
-def route_series(image, model_tier, policy=None, *,
+def _series_snapshot(policy: dict[str, Any]) -> SeriesPolicy:
+    wire = deepcopy(policy)
+    return SeriesPolicy(policy["policy_sha256"], RoutingThresholds(**wire["thresholds"]),
+                        RoutingTable.from_wire(wire["routing_table"]), MappingProxyType(wire))
+
+
+def parse_series_policy(policy: Any) -> SeriesPolicy:
+    """Validate and compile a wire policy for repeated routing."""
+    return _series_snapshot(validate_series_policy(policy))
+
+
+def load_series_policy_record(path: str | Path) -> SeriesPolicy:
+    """Load and compile once for use with route_series and run_series."""
+    record = _series_snapshot(load_series_policy(path))
+    record.thresholds.validate()
+    return record
+
+
+def route_series(image, model_tier, policy: SeriesPolicy | dict[str, Any] | None = None, *,
                  latency_budget=None, latency_costs=None):
     """Use calibrated priority thresholds and the saved design table exactly.
 
@@ -63,24 +104,23 @@ def route_series(image, model_tier, policy=None, *,
     """
     if policy is None:
         raise InvalidConfigError("explicit series policy required; call load_series_policy(path)")
-    policy = validate_series_policy(policy)
+    if not isinstance(policy, SeriesPolicy):
+        policy = parse_series_policy(policy)
     if not isinstance(image, Image.Image) or image.mode != "RGB":
         raise InvalidInputError("series routing requires a decoded PIL RGB image")
     try:
         tier = routing.ModelTier(model_tier)
     except (ValueError, TypeError) as exc:
         raise InvalidProfileError("invalid series model tier") from exc
-    attack, features = routing.classify_attack_type(image, thresholds=policy["thresholds"])
-    table = {(routing.AttackType(a), routing.ModelTier(t)): route
-             for cell, route in policy["routing_table"].items() for a, t in [cell.split("|")]}
-    name = routing.route(attack, tier, routing_table=table, latency_budget=latency_budget,
+    attack, features = routing.classify_attack_type(image, thresholds=policy.thresholds)
+    name = routing.route(attack, tier, routing_table=policy.routing_table, latency_budget=latency_budget,
                          latency_costs=latency_costs, execution_mode="assigned")
-    return name, {"policy_sha256": policy["policy_sha256"], "model_tier": tier.value,
+    return name, {"policy_sha256": policy.policy_sha256, "model_tier": tier.value,
                   "predicted_class": attack.value, "features": features, "route": name,
                   "adapter_implementation": "measured", "execution_mode": "assigned"}
 
 
-def run_series(image, text, model, model_tier, policy=None, *,
+def run_series(image, text, model, model_tier, policy: SeriesPolicy | dict[str, Any] | None = None, *,
                latency_budget=None, latency_costs=None):
     """Routing plus measured adapters; model prompt_policy must be set separately.
 

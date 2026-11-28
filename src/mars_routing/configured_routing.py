@@ -10,7 +10,7 @@ import hashlib
 import json
 import math
 import struct
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -18,8 +18,10 @@ import numpy as np
 from PIL import Image
 
 from mars_routing import routing
-from mars_routing.defenses import ROUTE_TO_DEFENSE_ID, build_defense_pipeline
+from mars_routing._routing_records import FeatureParams, RoutingTable, RoutingThresholds
+from mars_routing.defenses import build_defense_pipeline
 from mars_routing.errors import InvalidConfigError, InvalidProfileError, PipelinePhaseError
+from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 
 FEATURES = ("edge_ratio", "cv", "mean_var", "entropy")
 CLASSES = ("typography", "patch", "clean", "unknown")
@@ -30,6 +32,94 @@ SCHEMA = "mars-tree-policy-1"
 
 class PolicyError(InvalidConfigError):
     """Invalid policy, unsupported feature, or unusable input."""
+
+
+@dataclass(frozen=True, slots=True)
+class TreeLeaf:
+    value: str
+
+    def to_wire(self) -> dict[str, Any]:
+        return {"feature": None, "threshold": None, "left": None, "right": None, "value": self.value}
+
+
+@dataclass(frozen=True, slots=True)
+class TreeSplit:
+    feature: str
+    threshold: int | float
+    left: int
+    right: int
+
+    def to_wire(self) -> dict[str, Any]:
+        return {"feature": self.feature, "threshold": self.threshold,
+                "left": self.left, "right": self.right, "value": None}
+
+
+@dataclass(frozen=True, slots=True)
+class TreeClassifier:
+    available_features: tuple[str, ...]
+    selected_features: tuple[str, ...]
+    feature_params: FeatureParams
+    classes: tuple[str, ...]
+    nodes: tuple[TreeLeaf | TreeSplit, ...]
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "kind": "decision_tree",
+            "available_features": list(self.available_features),
+            "selected_features": list(self.selected_features),
+            "feature_params": self.feature_params.to_wire(),
+            "classes": list(self.classes),
+            "nodes": [node.to_wire() for node in self.nodes],
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class FitProvenance:
+    namespace: str
+    fit_rows_sha256: str
+    n_rows: int
+    n_groups: int
+
+
+@dataclass(frozen=True, slots=True)
+class TreeSearch:
+    seed: int
+    n_folds: int
+    depths: tuple[int, ...]
+    criterion: str
+    min_samples_leaf: int
+    attack_to_clean_penalty: float
+    score: str
+    selected_depth: int
+
+    def to_wire(self) -> dict[str, Any]:
+        return {**asdict(self), "depths": list(self.depths)}
+
+
+@dataclass(frozen=True, slots=True)
+class TreePolicy:
+    """Validated runtime snapshot returned by parse_tree_policy or load_tree_policy."""
+
+    classifier: TreeClassifier
+    routing_table: RoutingTable
+    fit_provenance: FitProvenance
+    search: TreeSearch
+    sha256: str
+
+    def to_wire(self) -> dict[str, Any]:
+        return {"payload": _tree_payload(self.classifier, self.routing_table,
+                                         self.fit_provenance, self.search), "sha256": self.sha256}
+
+
+def _tree_payload(classifier: TreeClassifier, table: RoutingTable,
+                  provenance: FitProvenance, search: TreeSearch) -> dict[str, Any]:
+    return {
+        "schema_version": SCHEMA,
+        "classifier": classifier.to_wire(),
+        "routing_table": table.to_wire(),
+        "fit_provenance": asdict(provenance),
+        "search": search.to_wire(),
+    }
 
 
 def canonical_bytes(value: Any) -> bytes:
@@ -194,15 +284,55 @@ def make_policy(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_policy(path: str | Path) -> dict[str, Any]:
+    """Load the legacy mutable wire policy."""
     with Path(path).open(encoding="utf-8") as stream:
         return validate_policy(json.load(stream))
 
 
-def predict_features(features: Mapping[str, float], policy: dict[str, Any]) -> str:
-    validate_policy(policy)
-    classifier = policy["payload"]["classifier"]
+def _tree_snapshot(policy: dict[str, Any]) -> TreePolicy:
+    payload = policy["payload"]
+    classifier = payload["classifier"]
+    search = payload["search"]
+    return TreePolicy(
+        classifier=TreeClassifier(
+            available_features=tuple(classifier["available_features"]),
+            selected_features=tuple(classifier["selected_features"]),
+            feature_params=FeatureParams(**classifier["feature_params"]),
+            classes=tuple(classifier["classes"]),
+            nodes=tuple(TreeLeaf(node["value"]) if node["value"] is not None else
+                        TreeSplit(node["feature"], node["threshold"], node["left"], node["right"])
+                        for node in classifier["nodes"]),
+        ),
+        routing_table=RoutingTable.from_wire(payload["routing_table"]),
+        fit_provenance=FitProvenance(**payload["fit_provenance"]),
+        search=TreeSearch(**{**search, "depths": tuple(search["depths"])}),
+        sha256=policy["sha256"],
+    )
+
+
+def parse_tree_policy(policy: Any) -> TreePolicy:
+    """Validate a wire policy and snapshot it for repeated classification."""
+    return _tree_snapshot(validate_policy(policy))
+
+
+def load_tree_policy(path: str | Path) -> TreePolicy:
+    with Path(path).open(encoding="utf-8") as stream:
+        return parse_tree_policy(json.load(stream))
+
+
+def build_tree_policy(classifier: TreeClassifier, table: RoutingTable,
+                      provenance: FitProvenance, search: TreeSearch) -> TreePolicy:
+    wire = make_policy(_tree_payload(classifier, table, provenance, search))
+    return TreePolicy(classifier, table, provenance, search, wire["sha256"])
+
+
+def predict_features(features: Mapping[str, float], policy: TreePolicy | dict[str, Any]) -> str:
+    if not isinstance(policy, TreePolicy):
+        validate_policy(policy)
+        policy = _tree_snapshot(policy)
+    classifier = policy.classifier
     values: dict[str, float] = {}
-    for name in classifier["selected_features"]:
+    for name in classifier.selected_features:
         if name not in features:
             raise PolicyError(f"missing feature: {name}")
         _finite_number(features[name], name)
@@ -213,20 +343,20 @@ def predict_features(features: Mapping[str, float], policy: dict[str, Any]) -> s
             raise PolicyError("feature overflows float32") from exc
         if not math.isfinite(values[name]):
             raise PolicyError("feature overflows float32")
-    nodes = classifier["nodes"]
+    nodes = classifier.nodes
     index = 0
     while True:
         node = nodes[index]
-        if node["value"] is not None:
-            return node["value"]
-        value = values[node["feature"]]
-        index = node["left"] if value <= node["threshold"] else node["right"]
+        if isinstance(node, TreeLeaf):
+            return node.value
+        value = values[node.feature]
+        index = node.left if value <= node.threshold else node.right
 
 
 def route_with_policy(
     image: Image.Image | np.ndarray,
     model_tier: str | routing.ModelTier,
-    policy: dict[str, Any],
+    policy: TreePolicy | dict[str, Any],
     *,
     latency_budget: float | None = None,
     latency_costs: dict[str, float] | None = None,
@@ -239,40 +369,40 @@ def route_with_policy(
     invalid inputs raise PolicyError rather than being reclassified as unknown.
     Budget/cost errors propagate as ValueError before any model call.
     """
-    validate_policy(policy)
+    if not isinstance(policy, TreePolicy):
+        validate_policy(policy)
+        policy = _tree_snapshot(policy)
     tier = model_tier.value if isinstance(model_tier, routing.ModelTier) else model_tier
     if tier not in TIERS:
         raise InvalidProfileError("model tier must be supplied explicitly")
-    _, features = routing.classify_attack_type(
-        image, thresholds=policy["payload"]["classifier"]["feature_params"]
-    )
+    params = policy.classifier.feature_params
+    thresholds = RoutingThresholds(**{**routing.DEFAULT_THRESHOLDS,
+                                      "gradient_threshold": params.gradient_threshold,
+                                      "block_size": params.block_size})
+    _, features = routing.classify_attack_type(image, thresholds=thresholds)
     if set(features) != set(FEATURES):
         raise PolicyError("normative extractor returned an unexpected feature set")
     for name, value in features.items():
         _finite_number(value, name)
     attack_class = predict_features(features, policy)
-    table = {
-        (routing.AttackType(label), routing.ModelTier(profile)): name
-        for key, name in policy["payload"]["routing_table"].items()
-        for label, profile in [key.split("|")]
-    }
+    classification, profile = routing.AttackType(attack_class), routing.ModelTier(tier)
     route_name = routing.route(
-        routing.AttackType(attack_class), routing.ModelTier(tier),
+        classification, profile,
         latency_budget=latency_budget, latency_costs=latency_costs,
-        routing_table=table,
+        routing_table=policy.routing_table,
         execution_mode=execution_mode,
     )
     trace = {
-        "policy_sha256": policy["sha256"],
+        "policy_sha256": policy.sha256,
         "model_tier": tier,
         "predicted_class": attack_class,
-        "selected_features": list(policy["payload"]["classifier"]["selected_features"]),
+        "selected_features": list(policy.classifier.selected_features),
         "features": {name: float(features[name]) for name in FEATURES},
         "route": route_name,
     }
     if latency_budget is not None or latency_costs is not None or execution_mode != "assigned":
         trace.update({
-            "assigned_route": table[(routing.AttackType(attack_class), routing.ModelTier(tier))],
+            "assigned_route": policy.routing_table.cells[classification, profile],
             "execution_mode": execution_mode,
             "latency_budget": None if latency_budget is None else float(latency_budget),
             "latency_profile_sha256": (None if latency_costs is None else
@@ -281,7 +411,7 @@ def route_with_policy(
     return route_name, trace
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ConfiguredRun:
     route: str
     trace: dict[str, Any]
@@ -293,7 +423,7 @@ def run_with_policy(
     text: str,
     model: Any,
     model_tier: str | routing.ModelTier,
-    policy: dict[str, Any],
+    policy: TreePolicy | dict[str, Any],
     *,
     seed: int | None = None,
     defense_overrides: dict[str, Any] | None = None,

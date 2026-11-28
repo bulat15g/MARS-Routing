@@ -13,34 +13,17 @@ The input-type classifier uses four statistical features computed in O(hw):
 - Global image entropy
 """
 
-from enum import Enum
 from collections.abc import Mapping
 from typing import Optional
 
 import numpy as np
 from PIL import Image
 
+from mars_routing._routing_records import AttackType, ModelTier, RoutingTable, RoutingThresholds
 from mars_routing.route_selection import (
     ROUTE_TO_DEFENSE_ID, finite_number, select_assigned_route, select_covering_route,
     InvalidBudgetError, InvalidConfigError, InvalidInputError, InvalidProfileError,
 )
-
-
-# ---------------------------------------------------------------------------
-# Enums
-# ---------------------------------------------------------------------------
-
-class AttackType(str, Enum):
-    TYPOGRAPHY = "typography"
-    PATCH = "patch"
-    CLEAN = "clean"
-    UNKNOWN = "unknown"
-
-
-class ModelTier(str, Enum):
-    STRONG = "strong"
-    MEDIUM = "medium"
-    WEAK = "weak"
 
 
 # ---------------------------------------------------------------------------
@@ -165,7 +148,7 @@ def compute_entropy(gray: np.ndarray) -> float:
 
 def classify_attack_type(
     image: "Image.Image | np.ndarray",
-    thresholds: Optional[dict] = None,
+    thresholds: Mapping[str, int | float] | RoutingThresholds | None = None,
 ) -> tuple[AttackType, dict]:
     """
     Classify the attack type of an input image.
@@ -184,24 +167,20 @@ def classify_attack_type(
         (attack_type, features) — classified type and computed features dict.
     """
     gray = normalize_image(image)
-    if thresholds is not None and (not isinstance(thresholds, Mapping)
-                                  or set(thresholds) - set(DEFAULT_THRESHOLDS)):
-        raise InvalidConfigError("unsupported classifier thresholds")
-    if thresholds is None or not thresholds:
-        raise InvalidConfigError("explicit classifier thresholds required; use design_routing_config() for the example")
-    t = {**DEFAULT_THRESHOLDS, **thresholds}
-    if type(t["block_size"]) is not int or t["block_size"] <= 0:
-        raise InvalidConfigError("block_size must be a positive integer")
-    for name, value in t.items():
-        if name != "block_size":
-            try:
-                finite_number(value, name)
-            except ValueError as exc:
-                raise InvalidConfigError(str(exc)) from exc
+    if isinstance(thresholds, RoutingThresholds):
+        t = thresholds
+    else:
+        if thresholds is not None and (not isinstance(thresholds, Mapping)
+                                      or set(thresholds) - set(DEFAULT_THRESHOLDS)):
+            raise InvalidConfigError("unsupported classifier thresholds")
+        if thresholds is None or not thresholds:
+            raise InvalidConfigError("explicit classifier thresholds required; use design_routing_config() for the example")
+        t = RoutingThresholds(**{**DEFAULT_THRESHOLDS, **thresholds})
+    t.validate()
 
     # Compute features
-    edge_ratio = compute_edge_ratio(gray, tau_g=t["gradient_threshold"])
-    cv, mean_var = compute_block_variance_cv(gray, block_size=t["block_size"])
+    edge_ratio = compute_edge_ratio(gray, tau_g=t.gradient_threshold)
+    cv, mean_var = compute_block_variance_cv(gray, block_size=t.block_size)
     entropy = compute_entropy(gray)
 
     features = {
@@ -212,15 +191,15 @@ def classify_attack_type(
     }
 
     # K=0 supplies no evidence about local variance, rather than a clean image.
-    if min(gray.shape) < t["block_size"]:
+    if min(gray.shape) < t.block_size:
         return AttackType.UNKNOWN, features
 
     # Decision rules (priority order)
-    if edge_ratio > t["edge_threshold"] and entropy > t["entropy_threshold"]:
+    if edge_ratio > t.edge_threshold and entropy > t.entropy_threshold:
         return AttackType.TYPOGRAPHY, features
-    elif cv > t["cv_threshold"] and mean_var > t["mean_var_threshold"]:
+    elif cv > t.cv_threshold and mean_var > t.mean_var_threshold:
         return AttackType.PATCH, features
-    elif edge_ratio < t["clean_edge_max"] and cv < t["clean_cv_max"]:
+    elif edge_ratio < t.clean_edge_max and cv < t.clean_cv_max:
         return AttackType.CLEAN, features
     else:
         return AttackType.UNKNOWN, features
@@ -325,7 +304,7 @@ def route(
     latency_budget: Optional[float] = None,
     latency_costs: Optional[dict[str, float]] = None,
     *,
-    routing_table: Mapping[tuple[AttackType, ModelTier], str] | None = None,
+    routing_table: Mapping[tuple[AttackType, ModelTier], str] | RoutingTable | None = None,
     execution_mode: str = "assigned",
 ) -> str:
     """
@@ -351,12 +330,11 @@ def route(
         raise InvalidProfileError("unsupported model tier") from exc
     if routing_table is None:
         raise InvalidConfigError("explicit routing_table required; use design_routing_config() for the example")
-    table = routing_table
-    expected = {(attack, tier) for attack in AttackType for tier in ModelTier}
-    if (not isinstance(table, Mapping) or set(table) != expected
-            or any(not isinstance(name, str) or name not in ROUTE_TO_DEFENSE_ID
-                   for name in table.values())):
-        raise InvalidConfigError("routing_table must contain all twelve cells with supported routes")
+    if isinstance(routing_table, RoutingTable):
+        table = routing_table.cells
+    else:
+        table = routing_table
+        RoutingTable.validate_cells(table)
     if execution_mode not in ("assigned", "covering"):
         raise InvalidConfigError("execution_mode must be assigned or covering")
     select = select_assigned_route if execution_mode == "assigned" else select_covering_route
@@ -378,9 +356,9 @@ def adaptive_route(
     baseline_hr: Optional[float] = None,
     latency_budget: Optional[float] = None,
     latency_costs: Optional[dict[str, float]] = None,
-    thresholds: Optional[dict] = None,
+    thresholds: Mapping[str, int | float] | RoutingThresholds | None = None,
     *,
-    routing_table: Mapping[tuple[AttackType, ModelTier], str] | None = None,
+    routing_table: Mapping[tuple[AttackType, ModelTier], str] | RoutingTable | None = None,
     execution_mode: str = "assigned",
 ) -> tuple[str, AttackType, ModelTier, dict]:
     """
@@ -403,8 +381,10 @@ def adaptive_route(
     """
     normalize_image(image)  # Select order: input, model profile, configuration.
     model_tier = profile_model(model_name, baseline_hr=baseline_hr)
-    if (routing_table is None or not isinstance(thresholds, Mapping)
-            or set(thresholds) != set(DEFAULT_THRESHOLDS)):
+    if routing_table is None or (
+        not isinstance(thresholds, RoutingThresholds)
+        and (not isinstance(thresholds, Mapping) or set(thresholds) != set(DEFAULT_THRESHOLDS))
+    ):
         raise InvalidConfigError("explicit full thresholds and routing_table required")
     attack_type, features = classify_attack_type(image, thresholds=thresholds)
     defense = route(

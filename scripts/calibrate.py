@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 
-from mars_routing.calibration import fit_policy, load_fit_export
+from mars_routing.calibration import fit_policy_records, load_fit_config, load_fit_export_record
 
 
 def main() -> None:
@@ -23,9 +23,8 @@ def main() -> None:
                         help="JSON sample_id -> route -> utility on fit rows only")
     parser.add_argument("--model-tier", choices=("strong", "medium", "weak"), default="medium")
     args = parser.parse_args()
-    rows, manifest = load_fit_export(args.fit_rows, args.fit_manifest)
-    with args.config.open(encoding="utf-8") as stream:
-        config = json.load(stream)
+    export = load_fit_export_record(args.fit_rows, args.fit_manifest)
+    config = load_fit_config(args.config)
     table = None
     if args.routing_table is not None:
         with args.routing_table.open(encoding="utf-8") as stream:
@@ -34,24 +33,25 @@ def main() -> None:
     if args.outcomes is not None:
         with args.outcomes.open(encoding="utf-8") as stream:
             outcomes = json.load(stream)
-    policy, log, _ = fit_policy(
-        rows, manifest, config, routing_table=table, score=args.score,
+    result = fit_policy_records(
+        export, config, routing_table=table, score=args.score,
         outcomes=outcomes, model_tier=args.model_tier,
     )
+    policy = result.policy
     args.out_dir.mkdir(parents=True, exist_ok=False)
-    for name, value in (("policy.json", policy), ("candidate-log.json", log)):
+    for name, value in (("policy.json", policy.to_wire()), ("candidate-log.json", result.candidate_log())):
         (args.out_dir / name).write_text(
             json.dumps(value, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
             encoding="utf-8",
         )
     provenance = {
-        "policy_sha256": policy["sha256"],
-        "fit_rows_sha256": manifest["fit_rows_sha256"],
-        "source_namespace": manifest["source_namespace"],
-        "selected_features": policy["payload"]["classifier"]["selected_features"],
-        "selected_depth": policy["payload"]["search"]["selected_depth"],
-        "n_rows": len(rows),
-        "n_groups": log["n_groups"],
+        "policy_sha256": policy.sha256,
+        "fit_rows_sha256": export.manifest.fit_rows_sha256,
+        "source_namespace": export.manifest.source_namespace,
+        "selected_features": list(policy.classifier.selected_features),
+        "selected_depth": policy.search.selected_depth,
+        "n_rows": policy.fit_provenance.n_rows,
+        "n_groups": policy.fit_provenance.n_groups,
         "scope": "input-type classifier tuned on exported rows; route table supplied or design default; end-to-end safety not evaluated",
     }
     (args.out_dir / "provenance.json").write_text(

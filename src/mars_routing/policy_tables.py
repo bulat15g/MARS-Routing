@@ -11,12 +11,34 @@ The *_rows / row_* functions instead use the paired input-by-route matrix.
 """
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 import math
 
 from mars_routing.route_selection import ROUTE_ORDER, feasible_routes, finite_number
 
 
 INPUT_TYPES = frozenset({"typography", "patch", "clean", "unknown"})
+
+
+@dataclass(frozen=True, slots=True)
+class _TypeMarginals:
+    values: Mapping[str, Mapping[str, float]]
+    prior: Mapping[str, float]
+    routes: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _JointMass:
+    marginals: _TypeMarginals
+    predictions: tuple[str, ...]
+    probabilities: Mapping[str, Mapping[str, float]]
+
+
+@dataclass(frozen=True, slots=True)
+class _PairedOutcomes:
+    values: Sequence[Mapping[str, float]]
+    weights: Sequence[float]
+    routes: tuple[str, ...]
 
 
 def _distribution(values: Mapping[str, float], keys: set[str], context: str) -> dict[str, float]:
@@ -29,7 +51,7 @@ def _distribution(values: Mapping[str, float], keys: set[str], context: str) -> 
     return result
 
 
-def _effects_and_priors(effects, priors):
+def _effects_and_priors(effects, priors) -> _TypeMarginals:
     if not isinstance(effects, Mapping) or not effects or not set(effects) <= INPUT_TYPES:
         raise ValueError("effects must have nonempty supported true-type rows")
     true_types = sorted(effects)
@@ -43,22 +65,23 @@ def _effects_and_priors(effects, priors):
         if not isinstance(row, Mapping) or set(row) != set(routes):
             raise ValueError("effects must be rectangular, with no missing values")
         values[label] = {name: finite_number(row[name], "effect") for name in routes}
-    return values, _distribution(priors, set(true_types), "priors"), routes
+    return _TypeMarginals(values, _distribution(priors, set(true_types), "priors"), routes)
 
 
-def _joint(effects, confusion, priors):
-    values, prior, routes = _effects_and_priors(effects, priors)
+def _joint(effects, confusion, priors) -> _JointMass:
+    marginals = _effects_and_priors(effects, priors)
+    values, prior = marginals.values, marginals.prior
     if not isinstance(confusion, Mapping) or set(confusion) != set(values):
         raise ValueError("confusion true-type rows must match effects")
     first = confusion[next(iter(values))]
     if not isinstance(first, Mapping) or not first or not set(first) <= INPUT_TYPES:
         raise ValueError("confusion must have nonempty supported prediction columns")
-    predictions = sorted(first)
+    predictions = tuple(sorted(first))
     matrix = {label: _distribution(confusion[label], set(predictions), "confusion row")
               for label in values}
     joint = {label: {pred: prior[label] * matrix[label][pred] for pred in predictions}
              for label in values}
-    return values, prior, routes, predictions, joint
+    return _JointMass(marginals, predictions, joint)
 
 
 def _table(table, predictions, routes):
@@ -91,10 +114,12 @@ def build_routing_table(
     adversarial value; set unreachable cells explicitly before that analysis.
     No feasible route raises ValueError.
     """
-    values, prior, routes, predictions, joint = _joint(effects, confusion, priors)
-    feasible = feasible_routes(routes, latency_budget, latency_costs)
+    model = _joint(effects, confusion, priors)
+    values, prior = model.marginals.values, model.marginals.prior
+    joint = model.probabilities
+    feasible = feasible_routes(model.marginals.routes, latency_budget, latency_costs)
     table = {}
-    for pred in predictions:
+    for pred in model.predictions:
         mass = math.fsum(joint[label][pred] for label in values)
         weights = ({label: joint[label][pred] / mass for label in values}
                    if mass > 0 else prior)
@@ -115,7 +140,9 @@ def expected_policy_value(
     for arbitrary dependence of predictions on row outcomes within a type.
     In general the difference is the covariance correction of theory 1.2.
     """
-    values, _, routes, predictions, joint = _joint(effects, confusion, priors)
+    model = _joint(effects, confusion, priors)
+    values, joint = model.marginals.values, model.probabilities
+    predictions, routes = model.predictions, model.marginals.routes
     _table(table, predictions, routes)
     return math.fsum(joint[label][pred] * values[label][table[pred]]
                      for label in values for pred in predictions)
@@ -127,8 +154,9 @@ def best_constant_route(
     latency_costs: dict[str, float] | None = None,
 ) -> dict[str, str | float]:
     """Return {route, value} for the best feasible input-independent route."""
-    values, prior, routes = _effects_and_priors(effects, priors)
-    feasible = feasible_routes(routes, latency_budget, latency_costs)
+    model = _effects_and_priors(effects, priors)
+    values, prior = model.values, model.prior
+    feasible = feasible_routes(model.routes, latency_budget, latency_costs)
     scores = {name: math.fsum(prior[label] * values[label][name] for label in values)
               for name in feasible}
     name = max(feasible, key=scores.__getitem__)
@@ -141,8 +169,9 @@ def oracle_value(
     latency_costs: dict[str, float] | None = None,
 ) -> float:
     """Expected value of a feasible-route oracle observing the true input type."""
-    values, prior, routes = _effects_and_priors(effects, priors)
-    feasible = feasible_routes(routes, latency_budget, latency_costs)
+    model = _effects_and_priors(effects, priors)
+    values, prior = model.values, model.prior
+    feasible = feasible_routes(model.routes, latency_budget, latency_costs)
     return math.fsum(prior[label] * max(values[label][name] for name in feasible)
                      for label in values)
 
@@ -160,7 +189,8 @@ def worst_case_value(
     when each type's set is the intersection of its rows' reachable sets;
     for a union of those sets neither ordering holds in general (theory 6.1).
     """
-    values, prior, routes = _effects_and_priors(effects, priors)
+    model = _effects_and_priors(effects, priors)
+    values, prior, routes = model.values, model.prior, model.routes
     if not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES:
         raise ValueError("table must have nonempty supported prediction keys")
     _table(table, table, routes)
@@ -199,7 +229,7 @@ def _row_weights(length, weights):
     return [value / total for value in raw]
 
 
-def _row_outcomes(outcomes, weights):
+def _row_outcomes(outcomes, weights) -> _PairedOutcomes:
     rows = _sequence(outcomes, "outcomes")
     normalized = _row_weights(len(rows), weights)
     first = rows[0]
@@ -212,7 +242,7 @@ def _row_outcomes(outcomes, weights):
         if not isinstance(row, Mapping) or set(row) != set(routes):
             raise ValueError("outcomes must be rectangular, with no missing values")
         values.append({name: finite_number(row[name], "row outcome") for name in routes})
-    return values, normalized, routes
+    return _PairedOutcomes(values, normalized, routes)
 
 
 def _row_labels(labels, length, context):
@@ -253,10 +283,11 @@ def build_routing_table_rows(
     empirical average but can affect the adversarial value. Neither fitting
     nor evaluating on these rows supplies an out-of-sample guarantee.
     """
-    values, weight, routes = _row_outcomes(outcomes, weights)
+    paired = _row_outcomes(outcomes, weights)
+    values, weight = paired.values, paired.weights
     predictions = _row_labels(predictions, len(values), "predictions")
     cells = _prediction_types(predictions, prediction_types)
-    feasible = feasible_routes(routes, latency_budget, latency_costs)
+    feasible = feasible_routes(paired.routes, latency_budget, latency_costs)
     table = {}
     for pred in cells:
         indices = [i for i, label in enumerate(predictions) if label == pred and weight[i] > 0]
@@ -270,7 +301,8 @@ def build_routing_table_rows(
 
 def row_policy_value(table, outcomes, predictions, *, weights=None) -> float:
     """Weighted paired-row mean Y_i(R(c_i)); exact on supplied rows under A1."""
-    values, weight, routes = _row_outcomes(outcomes, weights)
+    paired = _row_outcomes(outcomes, weights)
+    values, weight, routes = paired.values, paired.weights, paired.routes
     predictions = _row_labels(predictions, len(values), "predictions")
     if not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES:
         raise ValueError("table must have nonempty supported prediction keys")
@@ -288,7 +320,8 @@ def row_worst_case_value(table, outcomes, reachable_predictions, *, weights=None
     requires outcome preservation under those transformations (A2). Neither
     reachability nor A2 is inferred from the data by this function.
     """
-    values, weight, routes = _row_outcomes(outcomes, weights)
+    paired = _row_outcomes(outcomes, weights)
+    values, weight, routes = paired.values, paired.weights, paired.routes
     if not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES:
         raise ValueError("table must have nonempty supported prediction keys")
     _table(table, table, routes)
@@ -306,12 +339,13 @@ def row_worst_case_value(table, outcomes, reachable_predictions, *, weights=None
 
 def row_image_value(outcomes, routes, *, weights=None) -> float:
     """F(S) = weighted mean_i min_{d in S} Y_i(d), for explicit nonempty S (6.2)."""
-    values, weight, available = _row_outcomes(outcomes, weights)
+    paired = _row_outcomes(outcomes, weights)
+    available = paired.routes
     if (not isinstance(routes, (list, tuple, set, frozenset)) or not routes
             or any(not isinstance(name, str) or name not in available for name in routes)):
         raise ValueError("image routes must be nonempty and present in outcomes")
     return math.fsum(w * min(row[name] for name in routes)
-                     for w, row in zip(weight, values))
+                     for w, row in zip(paired.weights, paired.values))
 
 
 def estimate_confusion(true_types, predictions, *, weights=None, prediction_types=None):
@@ -346,7 +380,8 @@ def estimate_regret_matrix(table, outcomes, true_types, *, weights=None):
     -<C,K>; it is not the exact empirical policy loss if predictions and route
     outcomes depend on each other within a true type (theory 1.2).
     """
-    values, weight, routes = _row_outcomes(outcomes, weights)
+    paired = _row_outcomes(outcomes, weights)
+    values, weight, routes = paired.values, paired.weights, paired.routes
     true_types = _row_labels(true_types, len(values), "true_types")
     if not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES:
         raise ValueError("table must have nonempty supported prediction keys")

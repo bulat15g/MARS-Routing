@@ -1,29 +1,55 @@
 #!/usr/bin/env python3
 """Check explicit series configuration against the 400 saved MARS replay routes."""
-import argparse,json
+import argparse
+import json
+from dataclasses import asdict, dataclass
 from pathlib import Path
+
 from PIL import Image
-from mars_routing.series_policy import load_series_policy, DEFAULT_SERIES_POLICY, route_series
+
+from mars_routing.series_policy import DEFAULT_SERIES_POLICY, load_series_policy_record, route_series
 
 
-def main():
-    p=argparse.ArgumentParser(__doc__)
-    for name in ('replay','images','out'):p.add_argument('--'+name,type=Path,required=True)
-    a=p.parse_args(); image_map=json.loads(a.images.read_text());policy=load_series_policy(DEFAULT_SERIES_POLICY)
-    result=[]
-    for path in sorted(a.replay.glob('*.mars.current.jsonl')):
-        model=path.name.rsplit('.',3)[0]
+@dataclass(frozen=True, slots=True)
+class RouteCheck:
+    model: str
+    sample_id: str
+    saved: str
+    actual: str
+
+    @property
+    def match(self) -> bool:
+        return self.actual == self.saved
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(__doc__)
+    for name in ('replay', 'images', 'out'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    args = parser.parse_args()
+    image_map = json.loads(args.images.read_text())
+    policy = load_series_policy_record(DEFAULT_SERIES_POLICY)
+    checks: list[RouteCheck] = []
+    for path in sorted(args.replay.glob('*.mars.current.jsonl')):
+        model = path.name.rsplit('.', 3)[0]
         for line in path.read_text().splitlines():
-            if not line.strip():continue
-            row=json.loads(line);source=image_map['replay|'+model+'|'+row['sample_id']]
-            with Image.open(source['image_path']) as raw:image=raw.convert('RGB')
-            actual,trace=route_series(image,'medium',policy)
-            result.append(dict(model=model,sample_id=row['sample_id'],saved=row['route'],actual=actual,match=actual==row['route']))
-    a.out.mkdir(parents=True,exist_ok=True)
-    summary=dict(checked=len(result),matched=sum(r['match'] for r in result),policy_sha256=policy['policy_sha256'],rows=result)
-    (a.out/'series_route_recheck.json').write_text(json.dumps(summary,indent=2)+'\n')
-    print(json.dumps({k:v for k,v in summary.items() if k!='rows'}))
-    assert summary['checked']==summary['matched']==400
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            sample_id = row['sample_id']
+            source = image_map[f'replay|{model}|{sample_id}']
+            with Image.open(source['image_path']) as raw:
+                image = raw.convert('RGB')
+            actual, _ = route_series(image, 'medium', policy)
+            checks.append(RouteCheck(model, sample_id, row['route'], actual))
+    summary = {'checked': len(checks), 'matched': sum(check.match for check in checks),
+               'policy_sha256': policy.policy_sha256}
+    rows = [{**asdict(check), 'match': check.match} for check in checks]
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / 'series_route_recheck.json').write_text(json.dumps({**summary, 'rows': rows}, indent=2) + '\n')
+    print(json.dumps(summary))
+    assert summary['checked'] == summary['matched'] == 400
 
 
-if __name__=='__main__':main()
+if __name__ == '__main__':
+    main()

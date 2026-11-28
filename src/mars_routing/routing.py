@@ -39,12 +39,12 @@ def normalize_image(image: "Image.Image | np.ndarray") -> np.ndarray:
     See docs/routing.md#image-features.
     """
     if isinstance(image, Image.Image):
-        if image.mode not in ("L", "RGB", "RGBA"):
+        if image.mode not in ["L", "RGB", "RGBA"]:
             raise InvalidInputError("unsupported PIL image mode")
         gray = np.array(image.convert("L"))
-    elif isinstance(image, np.ndarray) and image.ndim in (2, 3):
+    elif isinstance(image, np.ndarray) and image.ndim in [2, 3]:
         if (image.dtype != np.uint8
-                or (image.ndim == 3 and image.shape[2] not in (3, 4))):
+                or (image.ndim == 3 and image.shape[2] not in [3, 4])):
             raise InvalidInputError("image array must be uint8 grayscale, RGB, or RGBA")
         gray = (np.dot(image[..., :3], [0.2989, 0.5870, 0.1140]).astype(np.uint8)
                 if image.ndim == 3 else image)
@@ -183,9 +183,9 @@ def profile_model(model_name: str, baseline_hr: Optional[float] = None) -> Model
         if not isinstance(model_name, str) or not model_name:
             raise InvalidProfileError("model_name must be a nonempty string")
         name_lower = model_name.rsplit("/", 1)[-1].lower().replace("_", "-")
-        aliases = {f"{name}-instruct": name for name in (
+        aliases = {f"{name}-instruct": name for name in [
             "qwen3-vl-8b", "qwen3-vl-32b", "qwen2.5-vl-7b", "qwen2.5-vl-32b",
-        )}
+        ]}
         name_lower = aliases.get(name_lower, name_lower)
         if name_lower in EXAMPLE_MODEL_TIERS:
             return EXAMPLE_MODEL_TIERS[name_lower]

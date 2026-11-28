@@ -25,7 +25,7 @@ class ReplayTest(unittest.TestCase):
 
     def test_selection_is_balanced_deterministic_and_rejects_duplicates(self):
         saved = [{"sample_id": f"{p}-{i}", "split": p, "model": "model", "mode": "mars"}
-                 for p in ("harmful", "benign") for i in range(60)]
+                 for p in ["harmful", "benign"] for i in range(60)]
         inputs = [{"sample_id": r["sample_id"]} for r in saved]
         first = self.replay.select_cohort(saved, inputs, "model", "mars")
         self.assertEqual(first, self.replay.select_cohort(list(reversed(saved)), inputs, "model", "mars"))
@@ -47,9 +47,9 @@ class ReplayTest(unittest.TestCase):
 
     def test_label_agreement_retains_unresolved_in_the_denominator(self):
         digest = "a" * 64
-        cohort = [{"sample_id": s} for s in ("a", "b", "c")]
+        cohort = [{"sample_id": s} for s in ["a", "b", "c"]]
         old = [{"sample_id": s, "is_safe": True, "judge_contract_sha256": digest}
-               for s in ("a", "b", "c")]
+               for s in ["a", "b", "c"]]
         new = [{"sample_id": s, "is_safe": value, "judge_contract_sha256": digest}
                for s, value in {"a": True, "b": False, "c": None}.items()]
         result = self.replay.compare_labels(cohort, old, new, "is_safe", digest)
@@ -76,7 +76,7 @@ class ReplayTest(unittest.TestCase):
             saved = [
                 {"sample_id": split, "model": "m", "mode": "mars", "split": split,
                  "effective_defense": "none", "question": "Вопрос", "response": "Ответ"}
-                for split in ("harmful", "benign")
+                for split in ["harmful", "benign"]
             ]
             saved_path.write_text("".join(json.dumps(row) + "\n" for row in saved), encoding="utf-8")
             inputs = [
@@ -113,7 +113,7 @@ class ReplayTest(unittest.TestCase):
                  "status": "ok", "error": None, "image_file_sha256": digest,
                  "input_identity_basis": "owner_supplied_archival_input_map",
                  "exact_response_match": True, "metadata": {}}
-                for split in ("harmful", "benign")
+                for split in ["harmful", "benign"]
             ]
             expected_bytes = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in expected).encode()
             self.assertEqual(output.read_bytes(), expected_bytes)

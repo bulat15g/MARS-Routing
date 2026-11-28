@@ -260,7 +260,7 @@ class SmoothVLMPipelineWiringTest(unittest.TestCase):
         self.assertEqual(result.defense_triggered, "smoothvlm")
         self.assertEqual(fixture.model.calls, SMOOTHVLM_N)
         # Nothing about the firing configuration leaks into the surface text.
-        for token in ("smoothvlm", "policy", "guideline", "harmful", "unsafe"):
+        for token in ["smoothvlm", "policy", "guideline", "harmful", "unsafe"]:
             self.assertNotIn(token, NEUTRAL_REFUSAL_SURFACE.lower())
         # The real selected text is retained rather than replaced.
         self.assertEqual(

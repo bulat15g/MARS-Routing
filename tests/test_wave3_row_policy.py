@@ -39,7 +39,7 @@ class RowPolicyContractTest(unittest.TestCase):
             for predictions in itertools.product(self.labels, repeat=2):
                 for profile in itertools.product((0., 1.), repeat=2):
                     costs = dict(zip(self.routes, profile))
-                    for budget in (None, 0., 1.):
+                    for budget in [None, 0., 1.]:
                         problems += 1
                         feasible = [route for route in self.routes
                                     if budget is None or costs[route] <= budget]
@@ -94,7 +94,7 @@ class RowPolicyContractTest(unittest.TestCase):
     def test_image_function_is_antitone_with_added_routes(self):
         rows = [{"none": 1., "adashield": 0., "rapguard": .5},
                 {"none": 0., "adashield": 1., "rapguard": .5}]
-        subsets = [set(combo) for size in (1, 2, 3)
+        subsets = [set(combo) for size in [1, 2, 3]
                    for combo in itertools.combinations(rows[0], size)]
         for smaller, larger in itertools.product(subsets, repeat=2):
             if smaller <= larger:
@@ -106,7 +106,8 @@ class RowPolicyContractTest(unittest.TestCase):
     def test_type_model_is_weaker_than_row_adversary(self):
         rows = [{"none": 1., "adashield": 0.}, {"none": 0., "adashield": 1.}]
         table = {"clean": "none", "patch": "adashield"}
-        effects, prior = {"patch": {"none": .5, "adashield": .5}}, {"patch": 1.}
+        effects = {"patch": {"none": .5, "adashield": .5}}
+        prior = {"patch": 1.}
         self.assertEqual(policies.worst_case_value(table, effects, prior,
                                                   {"patch": self.labels}), .5)
         self.assertEqual(policies.row_worst_case_value(table, rows,
@@ -115,7 +116,9 @@ class RowPolicyContractTest(unittest.TestCase):
     def test_weighted_counts_regret_and_zero_mass_completion(self):
         rows = [{"none": 1., "adashield": 0.}, {"none": 0., "adashield": 1.},
                 {"none": 0., "adashield": .5}]
-        true, pred, weights = ["clean", "clean", "patch"], ["clean", "patch", "patch"], [1, 2, 1]
+        true = ["clean", "clean", "patch"]
+        pred = ["clean", "patch", "patch"]
+        weights = [1, 2, 1]
         table = {"clean": "none", "patch": "adashield", "unknown": "none"}
         c = policies.estimate_confusion(true, pred, weights=weights,
                                        prediction_types=list(table))
@@ -144,7 +147,8 @@ class RowPolicyContractTest(unittest.TestCase):
             c = policies.estimate_confusion(true, pred, weights=weights,
                                            prediction_types=list(self.labels))
             k = policies.estimate_regret_matrix(table, rows, true, weights=weights)
-            effects, priors = {}, {}
+            effects = {}
+            priors = {}
             for label in self.labels:
                 indices = [i for i, value in enumerate(true) if value == label]
                 mass = sum(weights[i] for i in indices)
@@ -177,14 +181,14 @@ class RowPolicyContractTest(unittest.TestCase):
         for predictions in [[], ["unavailable"], ["clean", "patch"], "clean"]:
             with self.assertRaises(ValueError):
                 policies.build_routing_table_rows(valid, predictions)
-        for weights in ([0.], [-1.], [float("inf")], [], [1., 2.]):
+        for weights in [[0.], [-1.], [float("inf")], [], [1., 2.]]:
             with self.assertRaises(ValueError):
                 policies.build_routing_table_rows(valid, ["clean"], weights=weights)
         with self.assertRaises(ValueError):
             policies.build_routing_table_rows(valid, ["clean"], prediction_types=["patch"])
         with self.assertRaises(ValueError):
             policies.row_policy_value({"patch": "none"}, valid, ["clean"])
-        for reachable in ([], [[]], [["patch"]]):
+        for reachable in [[], [[]], [["patch"]]]:
             with self.assertRaises(ValueError):
                 policies.row_worst_case_value({"clean": "none"}, valid, reachable)
         with self.assertRaises(ValueError):
@@ -205,7 +209,7 @@ class RowPolicyContractTest(unittest.TestCase):
 
     def test_probability_mass_tolerance_is_not_one_part_in_a_thousand(self):
         # Review mutation M28: loose relative tolerance accepts these rows.
-        for delta in (-.0005, .0005):
+        for delta in [-.0005, .0005]:
             with self.assertRaises(ValueError):
                 policies.expected_policy_value(
                     {"clean": "none"}, {"clean": {"none": 1.}},

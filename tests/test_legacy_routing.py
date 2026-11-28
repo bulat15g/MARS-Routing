@@ -20,7 +20,8 @@ from mars_routing import routing as _routing_example
 class LegacyRoutingContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        source, inputs = os.environ.get("MARS_BEFORE_SRC"), os.environ.get("MARS_COMPAT_INPUTS")
+        source = os.environ.get("MARS_BEFORE_SRC")
+        inputs = os.environ.get("MARS_COMPAT_INPUTS")
         if not source or not inputs:
             raise unittest.SkipTest("external legacy source and saved data are not bundled; set MARS_BEFORE_SRC and MARS_COMPAT_INPUTS (see PROVENANCE.md)")
         package = types.ModuleType("mars_before")
@@ -78,7 +79,7 @@ class LegacyRoutingContractTest(unittest.TestCase):
         self.assertEqual(seen, {label.value for label in routing.AttackType})
         print(f"legacy finite image domain: {total} inputs, 4 threshold branches; "
               f"{changed} intentional K=0 label differences; all features and sampled saved-tree traces identical")
-        for shape in ((0, 0), (1, 1)):
+        for shape in [(0, 0), (1, 1)]:
             image = np.zeros(shape, dtype=np.uint8)
             with self.assertRaises(ValueError):
                 routing.classify_attack_type(image, thresholds=_routing_example.DEFAULT_THRESHOLDS)
@@ -100,7 +101,7 @@ class LegacyRoutingContractTest(unittest.TestCase):
             costs = dict(zip(routes, values))
             for attack, tier in self.before.ROUTING_TABLE:
                 previous = None
-                for budget in (0., .5, 1.):
+                for budget in [0., .5, 1.]:
                     try:
                         result = self.before.route(attack, tier, budget, costs)
                     except ValueError:
@@ -145,7 +146,8 @@ class LegacyRoutingContractTest(unittest.TestCase):
             with path.open() as stream:
                 for line in stream:
                     row = json.loads(line)
-                    label, tier = row["mars_predicted_attack_type"], row["mars_model_tier"]
+                    label = row["mars_predicted_attack_type"]
+                    tier = row["mars_model_tier"]
                     expected = row["effective_defense"]
                     self.assertEqual(routing.route(label, tier, routing_table=_routing_example.ROUTING_TABLE), expected)
                     self.assertEqual(self.before.route(label, tier), expected)

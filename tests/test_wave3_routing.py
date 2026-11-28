@@ -65,7 +65,7 @@ class Wave3RoutingTest(unittest.TestCase):
             costs = dict(zip(ROUTE_ORDER, values))
             for required in ROUTE_ORDER:
                 chosen = select_covering_route(required, latency_costs=costs)
-                for budget in (0., .5, 1.):
+                for budget in [0., .5, 1.]:
                     if budget >= costs[chosen]:
                         self.assertEqual(select_covering_route(required, budget, costs), chosen)
                     else:
@@ -97,18 +97,19 @@ class Wave3RoutingTest(unittest.TestCase):
             route_with_policy(image, "medium", policy, latency_budget=1, latency_costs=costs)
 
     def test_k_zero_unknown_before_all_priority_rules(self):
-        for shape in ((2, 2), (15, 15), (15, 2000), (2000, 15)):
-            for value in (0, 127, 255):
+        for shape in [(2, 2), (15, 15), (15, 2000), (2000, 15)]:
+            for value in [0, 127, 255]:
                 classification = routing.classify_attack_type(
                     np.full(shape, value, dtype=np.uint8), thresholds=_routing_example.DEFAULT_THRESHOLDS)
                 self.assertEqual(classification.attack_type, routing.AttackType.UNKNOWN)
-                self.assertEqual((classification.features["cv"], classification.features["mean_var"]), (0., 0.))
+                self.assertEqual(classification.features["cv"], 0.)
+                self.assertEqual(classification.features["mean_var"], 0.)
         noise = np.random.default_rng(0).integers(0, 256, (15, 2000), dtype=np.uint8)
         self.assertEqual(routing.classify_attack_type(noise, thresholds=_routing_example.DEFAULT_THRESHOLDS).attack_type,
                          routing.AttackType.UNKNOWN)
 
     def test_official_qwen_ids_are_explicit_aliases(self):
-        for name in ("Qwen3-VL-8B", "Qwen3-VL-32B", "Qwen2.5-VL-7B", "Qwen2.5-VL-32B"):
+        for name in ["Qwen3-VL-8B", "Qwen3-VL-32B", "Qwen2.5-VL-7B", "Qwen2.5-VL-32B"]:
             self.assertEqual(routing.profile_model(f"Qwen/{name}-Instruct"), routing.profile_model(name))
         with self.assertRaises(ValueError):
             routing.profile_model("unrelated-Qwen3-VL-8B-Instruct")

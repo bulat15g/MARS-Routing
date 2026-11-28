@@ -18,12 +18,11 @@ The wrapper prefers the configured local weight path, raising `FileNotFoundError
 
 `generate(image, text, max_tokens=512, temperature=0.0, top_p=1.0, return_logprobs=False, seed=None)` takes a PIL image and prompt text. Temperature zero selects greedy decoding. Positive temperature enables sampling in the HF path, with the given nucleus parameter. A provided seed is forwarded to vLLM or applied via `torch.manual_seed` in HF. The returned `GenerationOutput` contains stripped text, elapsed generation seconds, a generated token count, optional token IDs and log probabilities, and prompt metadata. vLLM requests up to five log probabilities per position when enabled. It uses returned token IDs for the count when present and otherwise counts response words. HF processes image and rendered text, generates under `no_grad`, decodes the suffix after the input tokens and reports the suffix length. This HF wrapper leaves token IDs and logprob rows unset, even when requesting generation logits. The entropy helper `get_token_logprobs` requests one new token and extracts the first available row or returns an empty list. This is a limited distribution sample and the `response` argument is retained for 1.0.0 callers and is not used for rescoring. See [model records](../src/mars_routing/_model_records.py) and [HF generation](../src/mars_routing/_hf_generation_backend.py).
 
-When vLLM returns a public `GenerationOutput`, each token entry is projected to a
-`(token, logprob)` pair. Direct JSON encoding of `logprobs` and encoding through
-`dataclasses.asdict(output)` retain the 1.0.0 array shape. The constructor keeps
-caller-supplied rows and pairs by reference. Probability consumers accept
-named token records and pairs. SDK loaders return private records, and the
-wrapper accepts unpackable results from loader substitutes.
+When vLLM returns a `GenerationOutput`, each logprob entry is a
+`TokenLogprob` with `token` and `logprob` fields. Use
+`GenerationOutput.to_wire()` to serialize the output or `TokenLogprob.to_wire()`
+for one entry. The encoded logprobs retain their existing nested arrays with
+`[token, logprob]` entries. SDK loaders return records with named fields.
 
 ### Prompt modes and hashes
 
@@ -32,8 +31,8 @@ Both inference paths use the model's tokenizer chat template for single-image se
 The ordered `PROMPT_POLICIES` sequence is available from `models` and
 `execution_config`. Configuration uses set membership for ordinary strings
 and keeps the established string values and comparison behavior at the public
-boundary. The prompt adapter accepts a prepared prompt record or a
-`(text, data)` pair. The SDK receives native strings, mappings, images,
+boundary. The prompt adapter returns a record with `text` and
+`multi_modal_data` fields. The SDK receives native strings, mappings, images,
 tensors and SDK objects.
 
 The template is called with `tokenize=False` and `add_generation_prompt=True`. Prompt metadata records the policy, family and model name. `rendered_sha256` hashes the rendered text's UTF-8 bytes. `template_sha256` hashes literal UTF-8 for string templates, or sorted-key JSON in UTF-8 with ordinary JSON separators and no ASCII escaping for structured templates. See [hashing helpers](../src/mars_routing/helpers/hashing.py).

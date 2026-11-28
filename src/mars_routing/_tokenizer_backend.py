@@ -20,7 +20,7 @@ def check_templates(models_dir: Path, reference_path: Path) -> dict:
     reference = read_json(reference_path)
     results = {}
     reference_fields = {"model": "own", "series_2026_09_05": "built"}
-    for key in ('internvl2.5-4b', 'internvl3.5-8b', 'qwen2.5-vl-7b', 'qwen3-vl-8b'):
+    for key in ['internvl2.5-4b', 'internvl3.5-8b', 'qwen2.5-vl-7b', 'qwen3-vl-8b']:
         model_path = models_dir / key
         tokenizer = load_local_tokenizer(model_path)
         results[key] = {}

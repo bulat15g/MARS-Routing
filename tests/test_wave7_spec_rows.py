@@ -57,7 +57,7 @@ def test_hook_contract_rejects_malformed_phase_values(phase, expected, raises):
     assert not exc.result.early_exit
     assert exc.result.metadata["phase_trace"][-1]["phase"] == phase
     assert exc.result.metadata["phase_trace"][-1]["status"] == "error"
-    assert model.calls == (0 if phase in ("apply", "generation") else 1)
+    assert model.calls == (0 if phase in ["apply", "generation"] else 1)
 
 
 def test_post_check_rejects_legacy_tuple_as_a_phase_error():
@@ -88,7 +88,7 @@ def test_public_run_rejects_all_five_selection_errors_before_inference(kind, exp
     image = None if kind == "input" else Image.new("RGB", (17, 19))
     tier = "invented" if kind == "profile" else "medium"
     policy = {} if kind == "table" else leaf_policy()
-    budget = {"latency_budget": 0.} if kind in ("budget", "infeasible") else {}
+    budget = {"latency_budget": 0.} if kind in ["budget", "infeasible"] else {}
     if kind == "infeasible":
         budget["latency_costs"] = {"none": 1.}
     oracle = CountingOracle()

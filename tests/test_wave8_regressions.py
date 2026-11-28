@@ -47,8 +47,8 @@ def probes(mid, tmp_path):
             },
             'routing_table': {
                 f'{a}|{b}': 'none'
-                for a in ('clean', 'patch', 'typography', 'unknown')
-                for b in ('strong', 'medium', 'weak')
+                for a in ['clean', 'patch', 'typography', 'unknown']
+                for b in ['strong', 'medium', 'weak']
             },
             'fit_provenance': {'namespace': 'fit', 'fit_rows_sha256': 'a'*64, 'n_rows': 3, 'n_groups': 3},
             'search': {
@@ -136,7 +136,9 @@ def probes(mid, tmp_path):
         d.DefenseContext(Image.new('RGB', (16, 16)), 'q', m).generate(
             Image.new('RGB', (16, 16)), 'q', phase='response'
         )
-        assert m.calls[0].kwargs['max_tokens'] == 512 and m.calls[0].kwargs['temperature'] == 0.0
+        kwargs = m.calls[0].kwargs
+        assert kwargs['max_tokens'] == 512
+        assert kwargs['temperature'] == 0.0
         return
     if mid == 'M0208':
         class Reject(d.DefenseBase):
@@ -152,7 +154,8 @@ def probes(mid, tmp_path):
                 return 'corrected'
 
         z = d.DefensePipeline([Reject()], Model())(Image.new('RGB', (16, 16)), 'q')
-        assert z.early_exit is False and z.safe is None
+        assert z.early_exit is False
+        assert z.safe is None
         return
     if mid == 'M0224':
         assert d.build_defense('smoothvlm', implementation='faithful').patch_size == 16
@@ -315,7 +318,8 @@ def probes(mid, tmp_path):
         gray[:16, :16] = block.reshape(16, 16)
         classification = r.classify_attack_type(gray, thresholds=_routing_example.DEFAULT_THRESHOLDS)
         features = classification.features
-        assert 500 < features['mean_var'] < 501 and features['cv'] > 1.5
+        assert 500 < features['mean_var'] < 501
+        assert features['cv'] > 1.5
         assert classification.attack_type == r.AttackType.PATCH
         return
     if mid == 'M0630':

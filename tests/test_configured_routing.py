@@ -62,6 +62,8 @@ def assert_named_result(test, result, former_tuple):
     with test.assertRaises(TypeError):
         result[0]
     with test.assertRaises(TypeError):
+        result[:]
+    with test.assertRaises(TypeError):
         _first, *_remaining = result
     with test.assertRaises(TypeError):
         len(result)

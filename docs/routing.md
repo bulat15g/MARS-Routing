@@ -87,7 +87,7 @@ A complete runtime table has exactly twelve cells. `route` accepts a mapping key
 
 Every clean cell uses D0. The unknown row is a design fallback. Its adapter membership alone gives no evidence of a utility gain.
 
-`BlockVariance` exposes `cv` and `mean_var`. `AttackClassification` exposes `attack_type` and the feature dictionary. `AdaptiveRoute` adds the route and model tier, and `SavedRoute` contains the route and its trace. See [result records](architecture.md#result-records) for positional access in code written for 1.0.0.
+`BlockVariance` exposes `cv` and `mean_var`. `AttackClassification` exposes `attack_type` and the feature dictionary. `AdaptiveRoute` adds the route and model tier, and `SavedRoute` contains the route and its trace. Read those fields directly and use `to_wire()` to serialize the existing JSON arrays. See [result records](architecture.md#result-records).
 
 ## Assigned and covering modes
 

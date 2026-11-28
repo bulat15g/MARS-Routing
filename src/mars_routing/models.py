@@ -59,7 +59,7 @@ class ModelConfig:
             raise InvalidConfigError("quantization must be a string or None")
         if not isinstance(self.dtype, str) or not self.dtype.strip():
             raise InvalidConfigError("dtype must be a nonempty string")
-        for name in ("allow_backend_fallback", "allow_download", "trust_remote_code"):
+        for name in ["allow_backend_fallback", "allow_download", "trust_remote_code"]:
             if not isinstance(getattr(self, name), bool):
                 raise InvalidConfigError(f"{name} must be a boolean")
         validate_model_options(self.backend, self.prompt_policy, self.max_model_len)

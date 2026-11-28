@@ -146,7 +146,7 @@ def validate_config(config: Any) -> dict[str, Any]:
         "attack_labels": list(ATTACK_LABELS), "clean_label": AttackType.CLEAN.value,
     }
     if (any(config[key] != value for key, value in fixed.items())
-            or any(type(config[key]) is not int for key in ("n_folds", "seed", "min_samples_leaf"))
+            or any(type(config[key]) is not int for key in ["n_folds", "seed", "min_samples_leaf"])
             or not isinstance(config["depths"], list)
             or any(type(depth) is not int for depth in config["depths"])
             or type(config["attack_to_clean_penalty"]) is not float):
@@ -209,7 +209,7 @@ def validate_fit_export_objects(rows: Any, manifest: Any) -> None:
                 or not valid_feature_params(row["feature_params"])):
             raise PolicyError("duplicate, non-fit, or inconsistent fit row")
         ids.add(sample_id)
-        for name in ("text_sha256", "source_image_sha256", "feature_image_sha256"):
+        for name in ["text_sha256", "source_image_sha256", "feature_image_sha256"]:
             if not _valid_hash(row[name]):
                 raise PolicyError(f"invalid {name}")
         features = row["features"]
@@ -274,9 +274,9 @@ def component_groups(rows: Sequence[FitRow | Mapping[str, Any]]) -> list[str]:
     """Group fit rows connected by shared text or image hashes.
     See docs/calibration.md#identity-components.
     """
-    identities = tuple(row if isinstance(row, FitRow) else _FitIdentity(
+    identities = [row if isinstance(row, FitRow) else _FitIdentity(
         row["sample_id"], row["text_sha256"], row["source_image_sha256"], row["feature_image_sha256"],
-    ) for row in rows)
+    ) for row in rows]
     parent = list(range(len(identities)))
 
     def find(index: int) -> int:
@@ -286,19 +286,20 @@ def component_groups(rows: Sequence[FitRow | Mapping[str, Any]]) -> list[str]:
         return index
 
     def union(left: int, right: int) -> None:
-        a, b = find(left), find(right)
+        a = find(left)
+        b = find(right)
         if a != b:
             parent[max(a, b)] = min(a, b)
 
     owner: dict[_FitIdentityKey, int] = {}
     for index, row in enumerate(identities):
-        for name in ("text_sha256", "source_image_sha256", "feature_image_sha256"):
+        for name in ["text_sha256", "source_image_sha256", "feature_image_sha256"]:
             key = _FitIdentityKey(name, getattr(row, name))
             if key in owner:
                 union(index, owner[key])
             else:
                 owner[key] = index
-        for name in ("source_image_sha256", "feature_image_sha256"):
+        for name in ["source_image_sha256", "feature_image_sha256"]:
             key = _FitIdentityKey("any_image_sha256", getattr(row, name))
             if key in owner:
                 union(index, owner[key])
@@ -466,7 +467,8 @@ def fit_policy_records(
     """Fit from validated snapshots and return the policy and search results.
     See docs/calibration.md#grouped-search.
     """
-    rows, manifest = export.rows, export.manifest
+    rows = export.rows
+    manifest = export.manifest
     if isinstance(routing_table, RoutingTable):
         table = routing_table
     else:
@@ -501,7 +503,7 @@ def fit_policy_records(
     labels = np.array([row.label for row in rows])
     groups = component_groups(rows)
     folds = _folds(labels, groups, config.seed)
-    available = tuple(sorted(config.available_features))
+    available = sorted(config.available_features)
     candidates: list[FitCandidate] = []
     for size in range(1, len(available) + 1):
         for selected in itertools.combinations(available, size):
@@ -509,7 +511,8 @@ def fit_policy_records(
             for depth in config.depths:
                 fold_scores: list[FoldScore] = []
                 for fold in folds:
-                    train, held_out = fold.train_indices, fold.held_out_indices
+                    train = fold.train_indices
+                    held_out = fold.held_out_indices
                     tree = backend.DecisionTreeClassifier(
                         criterion=config.criterion, max_depth=depth, min_samples_leaf=config.min_samples_leaf,
                         random_state=config.seed,

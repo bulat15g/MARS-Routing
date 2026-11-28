@@ -12,6 +12,8 @@ backends. The 1.0.0 release reference is `aa24367`. See the
 [MARS-Routing repository](https://github.com/bulat15g/MARS-Routing) and
 [CITATION.cff](CITATION.cff).
 
+Version 2.0.0 breaks the 1.0.0 Python API by renaming the package and using named result dataclasses. On-disk formats remain compatible.
+
 ## Install and run on CPU
 
 Use Python 3.10 or newer. Run the commands from the repository root or an

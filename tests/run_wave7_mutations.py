@@ -34,10 +34,12 @@ SELECT = "not pipeline_exhaustive and not all_binary_costs and not integrated_se
 ARCHIVE_PACKAGE = Path("software/mars")
 PACKAGE_SOURCE = Path("src/mars_routing")
 RELOCATED_SCOPE_MODULES = {
-    ("defenses.py", "DefenseContext"): "_defense_basics.py",
-    ("pipeline.py", "CheckpointManager"): "_pipeline_storage.py",
-    ("pipeline.py", "_checkpoint_status"): "_pipeline_storage.py",
-    ("route_selection.py", "finite_number"): "helpers/validation.py",
+    "defenses.py": {"DefenseContext": "_defense_basics.py"},
+    "pipeline.py": {
+        "CheckpointManager": "_pipeline_storage.py",
+        "_checkpoint_status": "_pipeline_storage.py",
+    },
+    "route_selection.py": {"finite_number": "helpers/validation.py"},
 }
 SCOPES = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
@@ -115,7 +117,8 @@ def source_paths(filename, scope="") -> SourcePaths:
         archived = archived.relative_to(ARCHIVE_PACKAGE)
     if len(archived.parts) != 2 or archived.parent != Path("src") or archived.suffix != ".py":
         raise ValueError("mutation must identify a Python module in the archived src/ directory")
-    relocated = RELOCATED_SCOPE_MODULES.get((archived.name, scope.partition(".")[0]), archived.name)
+    relocated_scopes = RELOCATED_SCOPE_MODULES.get(archived.name, {})
+    relocated = relocated_scopes.get(scope.partition(".")[0], archived.name)
     return SourcePaths(archived, PACKAGE_SOURCE / relocated)
 
 

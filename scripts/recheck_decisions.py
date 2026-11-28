@@ -16,7 +16,7 @@ full record supplies exactly the original train/holdout indices. OOF rows
 are descriptive and are deliberately outside this deployment comparison.
 """
 
-MENU = ('none', 'adashield', 'smoothvlm+adashield+rapguard')
+MENU = ['none', 'adashield', 'smoothvlm+adashield+rapguard']
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,11 +51,12 @@ def main() -> None:
     for old in _read_csv(args.inputs / 'decisions.csv'):
         if old['mode'] != 'all_old_to_fresh_component':
             continue
-        model, weight = old['model'], float(old['weight'])
+        model = old['model']
+        weight = float(old['weight'])
         saved = full[f'{model}|{weight}|{old["mode"]}']
         rows = [r for r in endpoints if r['model'] == model and
                 (r['dataset'] == 'old' or r['id'] in primary)]
-        assert len(rows) == sum(len(saved['folds'][0][k]) for k in ('train_indices', 'held_out_indices'))
+        assert len(rows) == sum(len(saved['folds'][0][k]) for k in ['train_indices', 'held_out_indices'])
         held = saved['folds'][0]['held_out_components']
         new = decide_policy([{route: float(r[route]) for route in MENU} for r in rows],
             [r['pred'] for r in rows], [r['population'] for r in rows], [r['component'] for r in rows],

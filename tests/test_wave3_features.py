@@ -36,8 +36,8 @@ class FeatureTheoryExamples(unittest.TestCase):
 
     def test_9_1_range_compression_bounds(self):
         rng = np.random.RandomState(901)
-        for shape in ((16, 16), (32, 48), (65, 47)):
-            for offset in (0, 73, 225):
+        for shape in [(16, 16), (32, 48), (65, 47)]:
+            for offset in [0, 73, 225]:
                 gray = rng.randint(offset, offset + 31, size=shape).astype(np.uint8)
                 result = classify_attack_type(gray, thresholds=_routing_example.DEFAULT_THRESHOLDS)
                 measured = result.features
@@ -52,7 +52,7 @@ class FeatureTheoryExamples(unittest.TestCase):
             gray = rng.randint(0, 256, size=(h, w)).astype(np.uint8)
             nx = np.count_nonzero(np.abs(np.diff(gray.astype(np.int16), axis=1)) > 30)
             ny = np.count_nonzero(np.abs(np.diff(gray.astype(np.int16), axis=0)) > 30)
-            for k in (1, 2, 3, 5):
+            for k in [1, 2, 3, 5]:
                 enlarged = np.repeat(np.repeat(gray, k, axis=0), k, axis=1)
                 expected = .5 * (nx / (h * (k * w - 1)) + ny / (w * (k * h - 1)))
                 self.assertAlmostEqual(compute_edge_ratio(enlarged), expected, places=14)
@@ -87,8 +87,8 @@ class FeatureTheoryExamples(unittest.TestCase):
         mixed = np.array([rng.permutation(block) for block in blocks])
         mixed = mixed[rng.permutation(6)].reshape(2, 3, 16, 16).transpose(0, 2, 1, 3).reshape(32, 48)
         np.testing.assert_allclose(features(mixed)[1:], baseline[1:], rtol=0, atol=1e-10)
-        for variant in (gray.T, gray[::-1], gray[:, ::-1], np.rot90(gray),
-                        255 - gray, gray + 50):
+        for variant in [gray.T, gray[::-1], gray[:, ::-1], np.rot90(gray),
+                        255 - gray, gray + 50]:
             np.testing.assert_allclose(features(variant), baseline, rtol=0, atol=1e-10)
         # Entropy is unchanged even by a non-monotone injective level map.
         levels = rng.permutation(256).astype(np.uint8)
@@ -96,17 +96,19 @@ class FeatureTheoryExamples(unittest.TestCase):
         self.assertAlmostEqual(compute_entropy(rng.permutation(gray.ravel())), baseline[3], places=14)
 
     def test_9_10_no_complete_blocks_is_unknown(self):
-        for shape in ((2, 2), (15, 15), (15, 2000), (2000, 15)):
+        for shape in [(2, 2), (15, 15), (15, 2000), (2000, 15)]:
             result = classify_attack_type(np.zeros(shape, dtype=np.uint8), thresholds=_routing_example.DEFAULT_THRESHOLDS)
             self.assertEqual(result.attack_type, AttackType.UNKNOWN)
-            self.assertEqual((result.features["cv"], result.features["mean_var"]), (0, 0))
+            self.assertEqual(result.features["cv"], 0)
+            self.assertEqual(result.features["mean_var"], 0)
 
     def test_9_10_pil_numpy_conversion_difference_is_explicit(self):
         # Keep established conversions to preserve saved configurations.
         rgb = np.empty((32, 32, 3), dtype=np.uint8)
         rgb[:, ::2] = (8, 222, 197)
         rgb[:, 1::2] = (131, 136, 52)
-        pil_gray, numpy_gray = normalize_image(Image.fromarray(rgb)), normalize_image(rgb)
+        pil_gray = normalize_image(Image.fromarray(rgb))
+        numpy_gray = normalize_image(rgb)
         self.assertEqual(compute_edge_ratio(pil_gray), 0)
         self.assertEqual(compute_edge_ratio(numpy_gray), .5)
         self.assertEqual(classify_attack_type(Image.fromarray(rgb), thresholds=_routing_example.DEFAULT_THRESHOLDS).attack_type, AttackType.CLEAN)

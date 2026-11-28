@@ -26,7 +26,7 @@ The [checker](../src/mars_routing/_tokenizer_backend.py) visits the four current
 
 ## Saved-series replay and label comparison
 
-[`replay_series.py`](../scripts/replay_series.py) provides `generate` and `compare`. Only generation imports the source package. The help and comparison modes run directly by file with the standard library. The script defines positional access for the selected cohort pair locally.
+[`replay_series.py`](../scripts/replay_series.py) provides `generate` and `compare`. Only generation imports the source package. The help and comparison modes run directly by file with the standard library. Each selected cohort entry exposes `saved` and `relocated` fields.
 
 Generation reads saved series JSONL and a relocated archival input map with `sample_id`, `image_path` and `image_file_sha256`. The map must come from the archived inputs. A newly computed digest alone cannot establish historical input identity. Given a model and mode, the command intersects the saved rows and the map, sorts each population by SHA-256 of UTF-8 `model|sample_id`, and takes half the requested positive even count from each population, harmful first, then benign. The default is 100. IDs must be nonempty and unique in the indexed inputs. A shortfall in either population fails before generation.
 

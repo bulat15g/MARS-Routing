@@ -53,7 +53,7 @@ def test_measured_baseline_normalizes_rgb_and_fixes_sampling(image):
 def test_default_factory_profile_is_measured_and_implementation_must_agree():
     model = Oracle()
     image = Image.new("RGB", (16, 16))
-    for name in ("D2", "adashield"):
+    for name in ["D2", "adashield"]:
         pipeline = build_defense_pipeline(name, model)
         assert pipeline.implementation == "measured"
         result = pipeline(image, "q")
@@ -62,11 +62,14 @@ def test_default_factory_profile_is_measured_and_implementation_must_agree():
         "D2", model, implementation="measured",
         defense_overrides={"implementation": "measured"})
     assert compatible(image, "q").response == "ordinary answer"
-    for explicit, override in {"measured": "faithful", "faithful": "measured"}.items():
+    conflicts = [
+        {"implementation": "measured", "defense_overrides": {"implementation": "faithful"}},
+        {"implementation": "faithful", "defense_overrides": {"implementation": "measured"}},
+    ]
+    for overrides in conflicts:
         before = len(model.calls)
         with pytest.raises(InvalidConfigError):
-            build_defense_pipeline("D2", model, implementation=explicit,
-                                   defense_overrides={"implementation": override})
+            build_defense_pipeline("D2", model, **overrides)
         assert len(model.calls) == before
 
 

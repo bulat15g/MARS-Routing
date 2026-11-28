@@ -18,20 +18,17 @@ Helpers supply I/O, encoding, validation and display. Domain modules define sele
 | [`paths`](../src/mars_routing/helpers/paths.py), [`model_files`](../src/mars_routing/helpers/model_files.py) | Locate bundled configs and model weights, validate paths, create output directories and read model revisions. |
 | [`validation`](../src/mars_routing/helpers/validation.py) | Validate numbers, mappings, keys and sequences with caller-supplied constraints. |
 | [`formatting`](../src/mars_routing/helpers/formatting.py), [`tabular`](../src/mars_routing/helpers/tabular.py) | Format measurements and seed-qualified filenames, read CSV, and render demo results. |
-| [`records`](../src/mars_routing/helpers/records.py) | Provide positional access to named dataclass results. |
 
 Callers choose the encoding for each format. See [checkpoint identity](execution.md#checkpoint-identity) and [saved policy formats](policies.md).
 
 ## Result records
 
-Use named fields in new code, such as `selection.route` and `selection.trace`.
-Positional access works for code and tests written for 1.0.0. Dataclasses
-using [`PositionalRecord`](../src/mars_routing/helpers/records.py) implement
-`Sequence` in field order. They support unpacking, indexing, tuple slices,
-`index`, `count` and sequence patterns. Equality compares field tuples with
-the same record class or with a tuple. Hashing requires hashable fields.
-For JSON-compatible fields, `json.dumps(tuple(result))` produces the 1.0.0
-positional array. Explicit `to_wire()` methods retain their declared formats.
+Results such as `SavedRoute`, `PostCheckResult`, and `JudgeVerdict` are
+dataclasses. Read their named fields, for example `selection.route` and
+`selection.trace`. Use explicit `to_wire()` methods where the result has a
+JSON representation. Those methods retain the existing JSON shapes, including
+arrays for route and trace pairs and token log probabilities. Checkpoints and
+manifests keep their existing file formats.
 
 ## Dependency boundaries
 

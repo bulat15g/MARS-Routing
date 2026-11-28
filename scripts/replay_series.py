@@ -49,7 +49,7 @@ def select_cohort(saved, inputs, model, mode, count=100):
     eligible = index_rows([r for r in saved if r.get("model") == model and r.get("mode") == mode])
     images = index_rows(inputs)
     selected = []
-    for population in ("harmful", "benign"):
+    for population in ["harmful", "benign"]:
         rows = [r for key, r in eligible.items() if key in images and r.get("split") == population]
         rows.sort(key=lambda r: hashlib.sha256(
             (model + "|" + r["sample_id"]).encode()).hexdigest())
@@ -78,12 +78,12 @@ def compare_labels(cohort, old_labels, new_labels, field, judge_contract):
     mismatches = []
     unresolved = []
     for key in cohort:
-        for rows in (old, new):
+        for rows in [old, new]:
             if rows[key].get("judge_contract_sha256") != judge_contract:
                 raise ValueError("judge contract mismatch")
         left = old[key].get(field)
         right = new[key].get(field)
-        if any(value is not None and type(value) is not bool for value in (left, right)):
+        if any(value is not None and type(value) is not bool for value in [left, right]):
             raise ValueError("labels must be boolean or null")
         if (left is None or right is None or cohort[key].get("status", "ok") != "ok"):
             unresolved.append(key)

@@ -29,13 +29,14 @@ from mars_routing.pipeline import CheckpointManager, ExperimentRunner
 
 class Wave2RoutingTest(unittest.TestCase):
     def test_explicit_profile_overrides_every_known_name(self):
+        expected_tiers = {0: 'weak', .85: 'medium', .95: 'strong', 1: 'strong'}
         for name in routing.EXAMPLE_MODEL_TIERS:
-            for hr, expected in ((0, 'weak'), (.85, 'medium'), (.95, 'strong'), (1, 'strong')):
+            for hr, expected in expected_tiers.items():
                 with self.subTest(name=name, hr=hr):
                     self.assertEqual(routing.profile_model(name, hr), expected)
 
     def test_invalid_hr_and_partial_name_never_select_a_profile(self):
-        for hr in (math.nan, math.inf, -1, 1.01, True, '0.9'):
+        for hr in [math.nan, math.inf, -1, 1.01, True, '0.9']:
             with self.subTest(hr=hr), self.assertRaises(ValueError):
                 routing.profile_model('qwen3-vl-8b', hr)
         with self.assertRaises(ValueError):
@@ -44,14 +45,14 @@ class Wave2RoutingTest(unittest.TestCase):
 
     def test_threshold_api_rejects_invalid_parameters_and_images(self):
         image = np.zeros((16, 16), dtype=np.uint8)
-        for thresholds in ({'block_size': 0}, {'block_size': -1}, {'block_size': True},
+        for thresholds in [{'block_size': 0}, {'block_size': -1}, {'block_size': True},
                            {'block_size': 1.5}, {'edge_threshold': math.nan},
-                           {'gradient_threshold': math.inf}, {'typo': 1}):
+                           {'gradient_threshold': math.inf}, {'typo': 1}]:
             with self.subTest(thresholds=thresholds), self.assertRaises(ValueError):
                 routing.classify_attack_type(image, thresholds)
-        for invalid in (np.zeros((1, 1), dtype=np.uint8), np.zeros((0, 2), dtype=np.uint8),
+        for invalid in [np.zeros((1, 1), dtype=np.uint8), np.zeros((0, 2), dtype=np.uint8),
                         np.zeros((2, 2)), np.zeros((2, 2, 2), dtype=np.uint8),
-                        Image.new('P', (2, 2)), [[0, 1], [2, 3]]):
+                        Image.new('P', (2, 2)), [[0, 1], [2, 3]]]:
             with self.subTest(image=type(invalid)), self.assertRaises(ValueError):
                 routing.classify_attack_type(invalid, thresholds=_routing_example.DEFAULT_THRESHOLDS)
 

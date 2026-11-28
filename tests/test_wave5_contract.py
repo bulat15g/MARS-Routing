@@ -6,12 +6,12 @@ import itertools
 import json
 import math
 import os
+from dataclasses import dataclass, replace
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
-from typing import TypedDict
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -136,7 +136,7 @@ class MeasuredConformanceTest(unittest.TestCase):
     def test_measured_seed_does_not_change_fixed_series_perturbations_or_sampling(self):
         image = Image.new("RGB", (32, 32), (10, 20, 30))
         records = []
-        for seed in (None, 0, 123):
+        for seed in [None, 0, 123]:
             model = Oracle(["A bicycle."])
             build_defense_pipeline("D7", model, seed=seed)(image, "Q", seed=seed)
             records.append(model.calls)
@@ -144,9 +144,9 @@ class MeasuredConformanceTest(unittest.TestCase):
         self.assertEqual(records[1], records[2])
 
     def test_faithful_is_explicit_and_invalid_profile_fails_before_inference(self):
-        for did in ("D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7"):
+        for did in ["D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7"]:
             pipeline = build_defense_pipeline(did, object(), implementation="faithful")
-            self.assertTrue(all(type(d) in (AdaShield, RapGuard, SmoothVLM)
+            self.assertTrue(all(type(d) in [AdaShield, RapGuard, SmoothVLM]
                                 for d in pipeline.defenses))
         with self.assertRaises(ValueError):
             build_defense_pipeline("D2", object(), implementation="unknown")
@@ -172,7 +172,8 @@ class MeasuredConformanceTest(unittest.TestCase):
 
         class Engine:
             def __init__(self):
-                self.calls, self.batch_sizes = [], []
+                self.calls = []
+                self.batch_sizes = []
             def generate(self, prompts, sampling_params):
                 self.batch_sizes.append(len(prompts))
                 outputs = []
@@ -209,9 +210,9 @@ class MeasuredConformanceTest(unittest.TestCase):
         policy = load_series_policy(DEFAULT_SERIES_POLICY)
         self.assertEqual(DEFAULT_THRESHOLDS["edge_threshold"], 0.08)
         self.assertEqual(policy["thresholds"]["edge_threshold"], 0.02477)
-        for image in (Image.new("RGB", (32, 32)),
+        for image in [Image.new("RGB", (32, 32)),
                       Image.fromarray(np.random.RandomState(8).randint(
-                          0, 256, (32, 32, 3), dtype=np.uint8))):
+                          0, 256, (32, 32, 3), dtype=np.uint8))]:
             canonical = self.runner.adaptive_route.__globals__
             classify = canonical["classify_attack_type"]
             classification = classify(image, thresholds=policy["thresholds"])
@@ -219,7 +220,7 @@ class MeasuredConformanceTest(unittest.TestCase):
                 attack, _ = classification
             else:
                 attack = classification.attack_type
-            for tier in ("strong", "medium", "weak"):
+            for tier in ["strong", "medium", "weak"]:
                 selection = route_series(image, tier, policy)
                 self.assertEqual(selection.route, policy["routing_table"][f"{attack.value}|{tier}"])
                 self.assertEqual(selection.trace["adapter_implementation"], "measured")
@@ -234,11 +235,22 @@ class MeasuredConformanceTest(unittest.TestCase):
         self.assertEqual(model.calls, [])
 
 
-class PolicyRows(TypedDict):
+@dataclass(frozen=True, slots=True)
+class PolicyRows:
     outcomes: list[dict[str, float]]
     predictions: list[str]
     populations: list[str]
     components: list[str]
+
+    def describe(self, **settings):
+        return describe_policy_oof(
+            self.outcomes, self.predictions, self.populations, self.components, **settings
+        )
+
+    def decide(self, **settings):
+        return decide_policy(
+            self.outcomes, self.predictions, self.populations, self.components, **settings
+        )
 
 
 class DecidePolicyTest(unittest.TestCase):
@@ -248,20 +260,21 @@ class DecidePolicyTest(unittest.TestCase):
         populations = []
         groups = []
         for g in range(24):
-            for population in ("harmful", "benign"):
-                for label in ("clean", "typography"):
+            for population in ["harmful", "benign"]:
+                for label in ["clean", "typography"]:
                     predictions.append(label)
                     populations.append(population)
                     groups.append(f"component-{g:02}")
                     outcomes.append({"none": float(label == "clean") if genuine else 0.5,
                                      "adashield": float(label == "typography") if genuine else 0.5})
-        return PolicyRows(outcomes=outcomes, predictions=predictions,
-                          populations=populations, components=groups)
+        return PolicyRows(
+            outcomes=outcomes, predictions=predictions, populations=populations, components=groups
+        )
 
     def test_zero_value_chooses_constant_and_repeats(self):
         args = self.fixture(False)
-        decision = describe_policy_oof(**args, n_bootstrap=199)
-        self.assertEqual(decision, describe_policy_oof(**args, n_bootstrap=199))
+        decision = args.describe(n_bootstrap=199)
+        self.assertEqual(decision, args.describe(n_bootstrap=199))
         self.assertNotIn("decision", decision)
         self.assertEqual(decision["descriptive_refit_constant"], "none")
         self.assertEqual(decision["estimate"], 0)
@@ -269,7 +282,7 @@ class DecidePolicyTest(unittest.TestCase):
 
     def test_real_value_chooses_table_and_components_never_leak(self):
         args = self.fixture(True)
-        decision = describe_policy_oof(**args, n_bootstrap=199)
+        decision = args.describe(n_bootstrap=199)
         self.assertNotIn("deployment_table", decision)
         self.assertGreater(decision["bootstrap_lower_quantile"], 0)
         self.assertEqual(decision["estimate"], 0.5)
@@ -277,37 +290,43 @@ class DecidePolicyTest(unittest.TestCase):
         for fold in decision["folds"]:
             self.assertFalse(set(fold["train_components"]) & set(fold["held_out_components"]))
             held.extend(fold["held_out_components"])
-        self.assertEqual(sorted(held), sorted(set(args["components"])))
+        self.assertEqual(sorted(held), sorted(set(args.components)))
         self.assertEqual(decision["descriptive_refit_table"]["clean"], "none")
         self.assertEqual(decision["descriptive_refit_table"]["typography"], "adashield")
 
     def test_weight_changes_best_constant(self):
         args = self.fixture(False)
-        args["outcomes"] = [{"none": float(p == "benign"), "adashield": float(p == "harmful")}
-                            for p in args["populations"]]
-        self.assertEqual(describe_policy_oof(**args, weight=0.9, n_bootstrap=99)["descriptive_refit_constant"], "none")
-        self.assertEqual(describe_policy_oof(**args, weight=0.1, n_bootstrap=99)["descriptive_refit_constant"], "adashield")
-        self.assertEqual(describe_policy_oof(**args, weight=0, n_bootstrap=99)["descriptive_refit_constant"], "adashield")
-        self.assertEqual(describe_policy_oof(**args, weight=1, n_bootstrap=99)["descriptive_refit_constant"], "none")
+        args = replace(args, outcomes=[
+            {"none": float(p == "benign"), "adashield": float(p == "harmful")} for p in args.populations
+        ])
+        self.assertEqual(args.describe(weight=0.9, n_bootstrap=99)["descriptive_refit_constant"], "none")
+        self.assertEqual(args.describe(weight=0.1, n_bootstrap=99)["descriptive_refit_constant"], "adashield")
+        self.assertEqual(args.describe(weight=0, n_bootstrap=99)["descriptive_refit_constant"], "adashield")
+        self.assertEqual(args.describe(weight=1, n_bootstrap=99)["descriptive_refit_constant"], "none")
 
     def test_invalid_or_missing_rows_are_rejected(self):
-        invalid = {"alpha": (0, 1), "weight": (float("nan"),), "n_folds": (1,), "n_bootstrap": (0,)}
+        invalid = {
+            "alpha": [0, 1],
+            "weight": [float("nan")],
+            "n_folds": [1],
+            "n_bootstrap": [0],
+        }
         for field, values in invalid.items():
             for value in values:
                 with self.subTest(field=field, value=value), self.assertRaises(ValueError):
-                    describe_policy_oof(**self.fixture(True), **{field: value})
+                    self.fixture(True).describe(**{field: value})
         args = self.fixture(True)
-        args["outcomes"][0].pop("none")
+        args.outcomes[0].pop("none")
         with self.assertRaises(ValueError):
-            describe_policy_oof(**args)
+            args.describe()
 
     def test_held_out_outcomes_never_fit_their_fold(self):
         args = self.fixture(True)
-        first = describe_policy_oof(**args, n_bootstrap=99)
+        first = args.describe(n_bootstrap=99)
         held = first["folds"][0]["held_out_indices"]
         for i in held:
-            args["outcomes"][i] = {route: 1 - value for route, value in args["outcomes"][i].items()}
-        second = describe_policy_oof(**args, n_bootstrap=99)
+            args.outcomes[i] = {route: 1 - value for route, value in args.outcomes[i].items()}
+        second = args.describe(n_bootstrap=99)
         self.assertEqual(first["folds"][0], second["folds"][0])
         self.assertNotEqual(first["estimate"], second["estimate"])
 
@@ -336,8 +355,8 @@ class DecidePolicyTest(unittest.TestCase):
 
     def test_frozen_holdout_uses_hoeffding_not_the_narrower_bootstrap(self):
         args = self.fixture(True)
-        held = sorted(set(args["components"]))[:12]
-        result = decide_policy(**args, holdout_components=held, n_bootstrap=99)
+        held = sorted(set(args.components))[:12]
+        result = args.decide(holdout_components=held, n_bootstrap=99)
         self.assertEqual(result["n_eff"], 12)
         self.assertAlmostEqual(result["lower_bound"], 0.5 - math.sqrt(2 * math.log(20) / 12))
         self.assertEqual(result["bootstrap_lower_bound"], 0.5)
@@ -347,18 +366,18 @@ class DecidePolicyTest(unittest.TestCase):
     def test_holdout_selects_genuine_table_with_enough_independent_components(self):
         fixture = self.fixture(True)
         args = PolicyRows(
-            outcomes=fixture["outcomes"] * 10,
-            predictions=fixture["predictions"] * 10,
-            populations=fixture["populations"] * 10,
-            components=[f"{g}-{repeat}" for repeat in range(10) for g in fixture["components"]],
+            outcomes=fixture.outcomes * 10,
+            predictions=fixture.predictions * 10,
+            populations=fixture.populations * 10,
+            components=[f"{g}-{repeat}" for repeat in range(10) for g in fixture.components],
         )
-        held = sorted(set(args["components"]))[:120]
-        result = decide_policy(**args, holdout_components=held, n_bootstrap=99)
+        held = sorted(set(args.components))[:120]
+        result = args.decide(holdout_components=held, n_bootstrap=99)
         self.assertEqual(result["decision"], "table")
         self.assertGreater(result["lower_bound"], 0)
         self.assertEqual(result["table"], result["folds"][0]["table"])
         with self.assertRaises(ValueError):
-            decide_policy(**args, holdout_components=set(args["components"]))
+            args.decide(holdout_components=set(args.components))
 
     def test_holdout_effective_size_uses_mixture_group_mass(self):
         populations = ["harmful", "benign", "harmful"] + ["benign"] * 99
@@ -403,8 +422,13 @@ class PhaseFailureTest(unittest.TestCase):
         runner.safety_classifier.classify.assert_not_called()
 
     def test_every_phase_has_distinct_error_and_partial_result_trace(self):
-        for phase, error_class in (("apply", ApplyError), ("generation", GenerationError),
-                                   ("post_check", PostCheckError), ("remediation", RemediationError)):
+        phase_errors = {
+            "apply": ApplyError,
+            "generation": GenerationError,
+            "post_check": PostCheckError,
+            "remediation": RemediationError,
+        }
+        for phase, error_class in phase_errors.items():
             class Broken(DefenseBase):
                 name = "broken"
                 def apply(self, ctx):

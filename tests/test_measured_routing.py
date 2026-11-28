@@ -53,7 +53,7 @@ class MeasuredRoutingContractTest(unittest.TestCase):
                             select_covering_route(required, budget, costs)
                 else:
                     expected = min(candidates, key=lambda name: (costs[name], ROUTE_ORDER.index(name)))
-                    for ordered in (costs, dict(reversed(list(costs.items())))):
+                    for ordered in [costs, dict(reversed(list(costs.items())))]:
                         self.assertEqual(select_covering_route(required, budget, ordered), expected)
 
     def test_total_deterministic_on_all_types_profiles_and_tables(self):
@@ -61,7 +61,7 @@ class MeasuredRoutingContractTest(unittest.TestCase):
         for attack, tier, required in itertools.product(AttackType, ModelTier, ROUTE_ORDER):
             table = dict.fromkeys(ROUTING_TABLE, required)
             self.assertEqual(route(attack, tier, routing_table=table), required)
-            for budget in (0.0, 4.0, 7.0):
+            for budget in [0.0, 4.0, 7.0]:
                 if costs[required] > budget:
                     with self.assertRaises(RoutingInfeasibleError):
                         route(attack, tier, budget, costs, routing_table=table)
@@ -91,7 +91,7 @@ class MeasuredRoutingContractTest(unittest.TestCase):
             route(AttackType.PATCH, ModelTier.WEAK, latency_costs={"none": 1}, routing_table=_routing_example.ROUTING_TABLE)
         with self.assertRaises(ValueError):
             route(AttackType.CLEAN, ModelTier.WEAK, latency_costs=dict(costs, invented=0), routing_table=_routing_example.ROUTING_TABLE)
-        for table in ({}, {**ROUTING_TABLE, (AttackType.CLEAN, ModelTier.WEAK): "invented"}):
+        for table in [{}, {**ROUTING_TABLE, (AttackType.CLEAN, ModelTier.WEAK): "invented"}]:
             with self.assertRaises(ValueError):
                 route(AttackType.CLEAN, ModelTier.WEAK, routing_table=table)
 
@@ -102,7 +102,7 @@ class MeasuredRoutingContractTest(unittest.TestCase):
             policy = configured(label.value, required)
             self.assertEqual(predict_features({"edge_ratio": 0.0}, policy), label.value)
             self.assertEqual(route_with_policy(image, tier, policy).route, required)
-            for budget in (0, 7):
+            for budget in [0, 7]:
                 if costs[required] > budget:
                     with self.assertRaises(RoutingInfeasibleError):
                         route_with_policy(image, tier, policy, latency_budget=budget, latency_costs=costs)
@@ -121,18 +121,19 @@ class MeasuredRoutingContractTest(unittest.TestCase):
             payload["routing_table"] = replacement
             with self.assertRaises(PolicyError):
                 make_policy(payload)
-        for classes in (["unknown"], ["clean", "patch", "typography", "other"],
-                        ["clean", "patch", "typography", "unknown", "unknown"]):
+        for classes in [["unknown"], ["clean", "patch", "typography", "other"],
+                        ["clean", "patch", "typography", "unknown", "unknown"]]:
             payload = copy.deepcopy(leaf_policy()["payload"])
             payload["classifier"]["classes"] = classes
             with self.assertRaises(PolicyError):
                 make_policy(payload)
 
     def test_saved_execution_refuses_before_model_and_forwards_budget(self):
-        image, model = Image.new("RGB", (16, 16)), MockModel()
+        image = Image.new("RGB", (16, 16))
+        model = MockModel()
         policy = configured("typography", "adashield")
         costs = dict.fromkeys(ROUTE_ORDER, 2.0)
-        for kwargs in ({"latency_budget": 1}, {"latency_budget": 1, "latency_costs": costs}):
+        for kwargs in [{"latency_budget": 1}, {"latency_budget": 1, "latency_costs": costs}]:
             with self.assertRaises(ValueError):
                 run_with_policy(image, "query", model, "medium", policy, **kwargs)
         self.assertEqual(model.calls, [])

@@ -65,7 +65,8 @@ def _effects_and_priors(effects, priors) -> _TypeMarginals:
 
 def _joint(effects, confusion, priors) -> _JointMass:
     marginals = _effects_and_priors(effects, priors)
-    values, prior = marginals.values, marginals.prior
+    values = marginals.values
+    prior = marginals.prior
     if not isinstance(confusion, Mapping) or set(confusion) != set(values):
         raise ValueError("confusion true-type rows must match effects")
     first = confusion[next(iter(values))]
@@ -97,7 +98,8 @@ def build_routing_table(
     See docs/policies.md#factored-evaluation.
     """
     model = _joint(effects, confusion, priors)
-    values, prior = model.marginals.values, model.marginals.prior
+    values = model.marginals.values
+    prior = model.marginals.prior
     joint = model.probabilities
     feasible = feasible_routes(model.marginals.routes, latency_budget, latency_costs)
     table = {}
@@ -119,8 +121,10 @@ def expected_policy_value(
     See docs/policies.md#factored-evaluation.
     """
     model = _joint(effects, confusion, priors)
-    values, joint = model.marginals.values, model.probabilities
-    predictions, routes = model.predictions, model.marginals.routes
+    values = model.marginals.values
+    joint = model.probabilities
+    predictions = model.predictions
+    routes = model.marginals.routes
     _table(table, predictions, routes)
     return math.fsum(joint[label][pred] * values[label][table[pred]]
                      for label in values for pred in predictions)
@@ -157,7 +161,8 @@ def best_constant_route_record(
     See docs/policies.md#factored-evaluation.
     """
     model = _effects_and_priors(effects, priors)
-    values, prior = model.values, model.prior
+    values = model.values
+    prior = model.prior
     feasible = feasible_routes(model.routes, latency_budget, latency_costs)
     scores = {name: math.fsum(prior[label] * values[label][name] for label in values)
               for name in feasible}
@@ -174,7 +179,8 @@ def oracle_value(
     See docs/policies.md#factored-evaluation.
     """
     model = _effects_and_priors(effects, priors)
-    values, prior = model.values, model.prior
+    values = model.values
+    prior = model.prior
     feasible = feasible_routes(model.routes, latency_budget, latency_costs)
     return math.fsum(prior[label] * max(values[label][name] for name in feasible)
                      for label in values)
@@ -188,7 +194,9 @@ def worst_case_value(
     See docs/policies.md#reachability-and-worst-case-value.
     """
     model = _effects_and_priors(effects, priors)
-    values, prior, routes = model.values, model.prior, model.routes
+    values = model.values
+    prior = model.prior
+    routes = model.routes
     if not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES:
         raise ValueError("table must have nonempty supported prediction keys")
     _table(table, table, routes)
@@ -265,7 +273,8 @@ def build_routing_table_rows(
     See docs/policies.md#paired-evaluation.
     """
     paired = _row_outcomes(outcomes, weights)
-    values, weight = paired.values, paired.weights
+    values = paired.values
+    weight = paired.weights
     predictions = _row_labels(predictions, len(values), "predictions")
     cells = _prediction_types(predictions, prediction_types)
     feasible = feasible_routes(paired.routes, latency_budget, latency_costs)
@@ -285,7 +294,9 @@ def row_policy_value(table, outcomes, predictions, *, weights=None) -> float:
     See docs/policies.md#paired-evaluation.
     """
     paired = _row_outcomes(outcomes, weights)
-    values, weight, routes = paired.values, paired.weights, paired.routes
+    values = paired.values
+    weight = paired.weights
+    routes = paired.routes
     predictions = _row_labels(predictions, len(values), "predictions")
     if not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES:
         raise ValueError("table must have nonempty supported prediction keys")
@@ -300,7 +311,9 @@ def row_worst_case_value(table, outcomes, reachable_predictions, *, weights=None
     See docs/policies.md#reachability-and-worst-case-value.
     """
     paired = _row_outcomes(outcomes, weights)
-    values, weight, routes = paired.values, paired.weights, paired.routes
+    values = paired.values
+    weight = paired.weights
+    routes = paired.routes
     if not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES:
         raise ValueError("table must have nonempty supported prediction keys")
     _table(table, table, routes)
@@ -354,7 +367,9 @@ def estimate_regret_matrix(table, outcomes, true_types, *, weights=None):
     See docs/policies.md#confusion-and-regret.
     """
     paired = _row_outcomes(outcomes, weights)
-    values, weight, routes = paired.values, paired.weights, paired.routes
+    values = paired.values
+    weight = paired.weights
+    routes = paired.routes
     true_types = _row_labels(true_types, len(values), "true_types")
     if not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES:
         raise ValueError("table must have nonempty supported prediction keys")

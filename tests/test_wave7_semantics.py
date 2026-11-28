@@ -234,8 +234,8 @@ def test_default_faithful_all_ten_vote_vectors_and_late_exceptions():
         assert_trace(image, "Q", "faithful", did,
                      tuple(ordinary if b else unsafe for b in bits), samples=10)
         count += 1
-    for did in (3, 5, 6, 7):
-        maximum = 13 if did in (5, 7) else 10
+    for did in [3, 5, 6, 7]:
+        maximum = 13 if did in [5, 7] else 10
         for ordinal in range(maximum):
             assert_trace(image, "Q", "faithful", did,
                          (ordinary,)*ordinal + (spec.EXCEPTION,), samples=10)
@@ -250,7 +250,7 @@ def test_witness_select_errors_design_table_and_whole_table_validation():
         assert implementation_select(*cell, spec.DESIGN, "assigned", None, None) == spec.DESIGN[cell]
         count += 1
         for damaged in spec.CELLS:
-            for kind in ("missing", "invalid"):
+            for kind in ["missing", "invalid"]:
                 table = dict(spec.DESIGN)
                 if kind == "missing":
                     del table[damaged]

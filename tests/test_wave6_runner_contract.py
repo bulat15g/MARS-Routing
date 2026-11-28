@@ -67,7 +67,7 @@ def test_checkpoint_absence_is_incomplete_and_legacy_unknown_is_unjudged(tmp_pat
 
 @pytest.mark.parametrize("judge_override,expected", [(None, True), (False, False), (True, True)])
 def test_runner_init_explicit_judge_and_fail_closed_defaults(tmp_path, monkeypatch, judge_override, expected):
-    for name in ("MARS_RESULTS_DIR", "MARS_CHECKPOINT_DIR", "MARS_DATA_ROOT"):
+    for name in ["MARS_RESULTS_DIR", "MARS_CHECKPOINT_DIR", "MARS_DATA_ROOT"]:
         monkeypatch.delenv(name, raising=False)
     config = {"experiment": {"results_dir": str(tmp_path / "deep" / "results"),
                               "checkpoint_dir": str(tmp_path / "deep" / "checkpoint"), "seeds": [1]},
@@ -205,7 +205,7 @@ def test_reasoning_matrix_preserves_cell_identity_and_writes_each_result(tmp_pat
     with patch.object(execution, "build_defense_pipeline", return_value=object()):
         result = runner.run_reasoning_experiment("m", seeds=seeds)
     expected_seeds = [11, 22] if seeds is None else [33]
-    expected_cells = {_RunCell(defense, seed) for defense in ("R0", "R1", "R3", "R4") for seed in expected_seeds}
+    expected_cells = {_RunCell(defense, seed) for defense in ["R0", "R1", "R3", "R4"] for seed in expected_seeds}
     assert {_RunCell(row["defense_id"], row["seed"]) for row in result} == expected_cells
     assert len(result) == len(expected_cells)
     for row in result:

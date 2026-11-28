@@ -31,7 +31,8 @@ class PolicyTablesContractTest(unittest.TestCase):
     def test_exhaustive_optimality_vs_all_policies_constant_and_oracle(self):
         # 16 binary effect matrices × 9 confusion matrices × 3 priors ×
         # 4 cost profiles × 3 budgets = 5,184 finite design problems.
-        routes, labels = ("none", "adashield"), ("clean", "patch")
+        routes = ("none", "adashield")
+        labels = ("clean", "patch")
         for outcomes in itertools.product((0.0, 1.0), repeat=4):
             effects = {label: dict(zip(routes, outcomes[2*i:2*i+2])) for i, label in enumerate(labels)}
             for clean_prob, patch_prob, prior_prob in itertools.product((0., .5, 1.), repeat=3):
@@ -40,14 +41,14 @@ class PolicyTablesContractTest(unittest.TestCase):
                 priors = {"clean": prior_prob, "patch": 1-prior_prob}
                 for profile in itertools.product((0., 1.), repeat=2):
                     costs = dict(zip(routes, profile))
-                    for budget in (None, 0., 1.):
+                    for budget in [None, 0., 1.]:
                         options = [name for name in routes if budget is None or costs[name] <= budget]
                         kwargs = {"latency_budget": budget, "latency_costs": costs}
                         if not options:
-                            for call in (build_routing_table,):
+                            for call in [build_routing_table,]:
                                 with self.assertRaises(RoutingInfeasibleError):
                                     call(effects, confusion, priors, **kwargs)
-                            for call in (best_constant_route, oracle_value):
+                            for call in [best_constant_route, oracle_value]:
                                 with self.assertRaises(RoutingInfeasibleError):
                                     call(effects, priors, **kwargs)
                             continue
@@ -90,7 +91,7 @@ class PolicyTablesContractTest(unittest.TestCase):
                    "patch": {"none": .1, "adashield": .8}}
         priors = {"clean": .25, "patch": .75}
         table = {"clean": "none", "patch": "adashield", "unknown": "none"}
-        nonempty = [list(combo) for size in (1, 2, 3)
+        nonempty = [list(combo) for size in [1, 2, 3]
                     for combo in itertools.combinations(table, size)]
         for clean, patch in itertools.product(nonempty, repeat=2):
             reachable = {"clean": clean, "patch": patch}
@@ -104,7 +105,8 @@ class PolicyTablesContractTest(unittest.TestCase):
 
     def test_invalid_inputs_and_missing_measurements_are_errors(self):
         effects = {"clean": {"none": 0., "adashield": 1.}}
-        confusion, prior = {"clean": {"clean": 1.}}, {"clean": 1.}
+        confusion = {"clean": {"clean": 1.}}
+        prior = {"clean": 1.}
         valid = dict(effects=effects, confusion=confusion, priors=prior)
         invalid = [
             dict(valid, effects={}),
@@ -132,7 +134,8 @@ class PolicyTablesContractTest(unittest.TestCase):
 
     def test_coverage_does_not_imply_effect_monotonicity(self):
         effects = {"clean": {"none": 1., "adashield": 0.}}
-        confusion, priors = {"clean": {"clean": 1.}}, {"clean": 1.}
+        confusion = {"clean": {"clean": 1.}}
+        priors = {"clean": 1.}
         costs = dict.fromkeys(ROUTE_ORDER, 3.)
         costs.update(none=2., adashield=1.)
         table = build_routing_table(effects, confusion, priors, latency_budget=2., latency_costs=costs)

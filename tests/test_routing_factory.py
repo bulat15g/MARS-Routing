@@ -65,7 +65,7 @@ class RoutingFactoryContractTest(unittest.TestCase):
             "smoothvlm+adashield+rapguard": 9.1,
         }
         for attack_type, model_tier in ROUTING_TABLE:
-            for budget in (1.0, 2.0, 4.0, 6.0):
+            for budget in [1.0, 2.0, 4.0, 6.0]:
                 with self.subTest(
                     attack_type=attack_type, model_tier=model_tier, budget=budget
                 ):

@@ -28,7 +28,7 @@ class RouteCheck:
 
 def main() -> None:
     parser = argparse.ArgumentParser(_CLI_DESCRIPTION)
-    for name in ('replay', 'images', 'out'):
+    for name in ['replay', 'images', 'out']:
         parser.add_argument('--' + name, type=Path, required=True)
     args = parser.parse_args()
     image_map = json.loads(args.images.read_text())

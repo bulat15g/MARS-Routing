@@ -14,6 +14,9 @@ need external inputs skip when those inputs are absent. The [archival reproducti
 guide](../PROVENANCE.md#archival-reproduction) describes how to supply them.
 File names are preserved for links in the 1.0.0 release evidence.
 
+Result checks use named dataclass fields. Serialization checks compare the JSON
+shapes of saved routes, fit exports, generation outputs, and metric results.
+
 ## Reading order
 
 1. Start with [routing and the factory](test_routing_factory.py) and

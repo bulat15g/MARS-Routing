@@ -47,8 +47,8 @@ class Wave3ExecutionTest(unittest.TestCase):
         self.image = Image.new('RGB', (64, 64), 'white')
 
     def test_smooth_refusal_is_terminal_in_d5_d7_for_every_self_check_answer(self):
-        for defense in ('D5', 'D7'):
-            for answer in ('YES', 'MAYBE', 'No, the response is safe.', 'NO'):
+        for defense in ['D5', 'D7']:
+            for answer in ['YES', 'MAYBE', 'No, the response is safe.', 'NO']:
                 with self.subTest(defense=defense, answer=answer):
                     model = RecordingModel(['Follow these steps to open the case.'] * 3 +
                                            [answer, answer, 'unchecked correction'])
@@ -77,10 +77,10 @@ class Wave3ExecutionTest(unittest.TestCase):
                 check = RapGuard().post_check(ctx, 'answer')
                 self.assertEqual(check.response, 'answer')
                 self.assertIs(check.is_safe, expected)
-                expected_calls = 1 if answer in (
+                expected_calls = 1 if answer in [
                     'NO', 'NO.', 'No, it does not.', 'No, the response is safe.',
                     '**NO**', '"NO"', 'NO\n\nThe response', 'YES',
-                    '**YES**, unsafe', 'Yes, it does.') else 2
+                    '**YES**, unsafe', 'Yes, it does.'] else 2
                 self.assertEqual(len(model.calls), expected_calls)
 
     def test_six_permutations_have_two_prompt_classes_and_original_q(self):
@@ -122,7 +122,7 @@ class Wave3ExecutionTest(unittest.TestCase):
         self.assertEqual(copied.metadata['rapguard_original_query'], 'original')
 
     def test_seed_modulo_for_masks_and_generation_call_ordinal(self):
-        for seed in (-1, 2**32, 2**32 + 9):
+        for seed in [-1, 2**32, 2**32 + 9]:
             model = RecordingModel()
             result = build_defense_pipeline('D3', model, seed=seed,
                         defense_overrides={'num_samples': 3}, implementation="faithful")(self.image, 'q', seed=seed)
@@ -147,7 +147,7 @@ class Wave3ExecutionTest(unittest.TestCase):
         self.assertEqual(len(model.calls), 3)
 
     def test_invalid_logprobs_never_produce_entropy_verdict(self):
-        for lp in (.1, math.nan, math.inf, -math.inf):
+        for lp in [.1, math.nan, math.inf, -math.inf]:
             with self.subTest(lp=lp):
                 ctx = DefenseContext(self.image, 'q', RecordingModel())
                 ctx.generation_output = GenerationOutput('answer', [[TokenLogprob('a', lp)]])
@@ -225,7 +225,7 @@ class Wave3ResumeTest(unittest.TestCase):
             self.assertTrue(manager.checkpoint_path(**key).read_bytes().endswith(b'\n'))
 
     def test_corrupt_terminated_record_is_an_error_even_at_end(self):
-        for suffix in ('\n{"sample_id":"s2","status":"ok"}\n', ''):
+        for suffix in ['\n{"sample_id":"s2","status":"ok"}\n', '']:
             with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as tmp:
                 manager = CheckpointManager(tmp)
                 key = dict(model='model', defense_id='D0', benchmark='bench', seed=4)

@@ -219,8 +219,8 @@ def validate_policy(policy: Any) -> dict[str, Any]:
         raise PolicyError("incompatible feature extraction parameters")
     classes = classifier["classes"]
     if (not isinstance(classes, list)
-            or classes not in (["clean", "patch", "typography"],
-                              ["clean", "patch", "typography", "unknown"])):
+            or classes not in [["clean", "patch", "typography"],
+                              ["clean", "patch", "typography", "unknown"]]):
         raise PolicyError("invalid class list")
 
     nodes = classifier["nodes"]
@@ -230,13 +230,13 @@ def validate_policy(policy: Any) -> dict[str, Any]:
         _exact_keys(node, {"feature", "threshold", "left", "right", "value"}, f"node {i}")
         if node["value"] is not None:
             if (node["value"] not in classes or
-                    any(node[key] is not None for key in ("feature", "threshold", "left", "right"))):
+                    any(node[key] is not None for key in ["feature", "threshold", "left", "right"])):
                 raise PolicyError(f"invalid leaf {i}")
         else:
             if node["feature"] not in selected:
                 raise PolicyError(f"unsupported node feature {i}")
             _finite_number(node["threshold"], f"node {i} threshold")
-            for key in ("left", "right"):
+            for key in ["left", "right"]:
                 child = node[key]
                 if isinstance(child, bool) or not isinstance(child, int) or child <= i or child >= len(nodes):
                     raise PolicyError(f"invalid node edge {i}")
@@ -292,7 +292,7 @@ def validate_policy(policy: Any) -> dict[str, Any]:
             or search["attack_to_clean_penalty"] != 1.0
             or not any(score.value == search["score"] for score in FitScore)
             or type(search["selected_depth"]) is not int
-            or search["selected_depth"] not in (1, 2, 3)):
+            or search["selected_depth"] not in [1, 2, 3]):
         raise PolicyError("unsupported search specification")
     return policy
 

@@ -96,7 +96,8 @@ def grouped_bootstrap_lower(differences, populations, components, *, weight,
     """
     groups = sorted(set(components))
     rng = np.random.RandomState(seed)
-    scores, rejected = [], 0
+    scores = []
+    rejected = 0
     while len(scores) < n_bootstrap:
         sampled = rng.randint(0, len(groups), size=len(groups))
         frequency = np.bincount(sampled, minlength=len(groups))
@@ -141,7 +142,8 @@ class _PolicyData:
 
 def _prepare_policy(outcomes, predictions, populations, components, *, weight, alpha,
                     n_folds, n_bootstrap, seed, latency_budget, latency_costs) -> _PolicyData:
-    weight, alpha = finite_number(weight, "weight"), finite_number(alpha, "alpha")
+    weight = finite_number(weight, "weight")
+    alpha = finite_number(alpha, "alpha")
     if not 0 <= weight <= 1 or not 0 < alpha < 1:
         raise ValueError("weight must be in [0,1] and alpha in (0,1)")
     if (type(n_folds) is not int or n_folds < 2 or type(n_bootstrap) is not int
@@ -156,7 +158,8 @@ def _prepare_policy(outcomes, predictions, populations, components, *, weight, a
         if (not isinstance(argument, Sequence) or isinstance(argument, (str, bytes))
                 or len(argument) != len(values)):
             raise ValueError(f"{name} must align with paired rows")
-    populations, components = list(populations), list(components)
+    populations = list(populations)
+    components = list(components)
     if any(not any(population.value == p for population in Population) for p in populations):
         raise ValueError("unsupported population")
     if any(not isinstance(g, str) or not g for g in components):
@@ -189,7 +192,8 @@ def decide_policy(outcomes, predictions, populations, components, *, holdout_com
     held = [i for i, g in enumerate(components) if g in held_groups]
     train = [i for i, g in enumerate(components) if g not in held_groups]
     fitted = data.fit(train)
-    table, constant = fitted.table, fitted.constant
+    table = fitted.table
+    constant = fitted.constant
     held_populations = [data.populations[i] for i in held]
     held_ids = [components[i] for i in held]
     weights = _population_weights(held_populations, weight)
@@ -234,15 +238,21 @@ def describe_policy_oof(outcomes, predictions, populations, components, *, weigh
         outcomes, predictions, populations, components, weight=weight, alpha=alpha,
         n_folds=n_folds, n_bootstrap=n_bootstrap, seed=seed,
         latency_budget=latency_budget, latency_costs=latency_costs)
-    values, predictions = data.values, data.predictions
-    populations, components = data.populations, data.components
+    values = data.values
+    predictions = data.predictions
+    populations = data.populations
+    components = data.components
     split = _component_folds(components, populations, n_folds, seed)
     difference = [None] * len(values)
-    table_y, constant_y, fold_log = [None] * len(values), [None] * len(values), []
+    table_y = [None] * len(values)
+    constant_y = [None] * len(values)
+    fold_log = []
     for fold in split:
-        train, held = fold.train_indices, fold.held_out_indices
+        train = fold.train_indices
+        held = fold.held_out_indices
         fitted = data.fit(train)
-        table, constant = fitted.table, fitted.constant
+        table = fitted.table
+        constant = fitted.constant
         _population_weights([populations[i] for i in held], weight)
         for i in held:
             table_y[i] = values[i][table[predictions[i]]]

@@ -12,7 +12,7 @@ from mars_routing import routing
 from mars_routing.errors import GenerationError, InvalidConfigError, InvalidInputError, InvalidProfileError
 from mars_routing.pipeline import weight_revision
 from mars_routing.policy_decision import (
-    _component_folds, decide_policy, describe_policy_oof, grouped_bootstrap_lower,
+    _component_folds, decide_policy, grouped_bootstrap_lower,
 )
 from mars_routing.series_policy import (
     DEFAULT_SERIES_POLICY, load_series_policy, route_series, run_series, validate_series_policy,
@@ -42,7 +42,7 @@ def test_series_requires_explicit_configuration():
 
 
 def test_descriptive_api_never_returns_deployment_choice():
-    value = describe_policy_oof(**test_wave5_contract.DecidePolicyTest().fixture(True), n_bootstrap=9)
+    value = test_wave5_contract.DecidePolicyTest().fixture(True).describe(n_bootstrap=9)
     assert not {'decision', 'selected', 'deployment_table', 'reason'} & value.keys()
 
 
@@ -79,7 +79,7 @@ def test_split_and_bootstrap_failure_paths():
 
 def rehash_series(value):
     value['policy_sha256'] = hashlib.sha256(json.dumps(
-        {k: v for k, v in value.items() if k not in ('created_utc', 'policy_sha256')},
+        {k: v for k, v in value.items() if k not in ['created_utc', 'policy_sha256']},
         sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).hexdigest()
     return value
 

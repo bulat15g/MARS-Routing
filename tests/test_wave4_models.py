@@ -108,7 +108,7 @@ class PromptContractTest(unittest.TestCase):
     def test_qwen_prompt_replacement_regression_at_engine_boundary(self):
         # Old _build_vllm_prompt emits <img></img> and fails this boundary,
         # just as the real Qwen3 smoke did. Check both Qwen generations.
-        for key in ('qwen2.5-vl-7b', 'qwen3-vl-8b'):
+        for key in ['qwen2.5-vl-7b', 'qwen3-vl-8b']:
             with self.subTest(key=key):
                 model = make_model(key)
                 target = TARGETS[key]
@@ -126,7 +126,7 @@ class PromptContractTest(unittest.TestCase):
                 self.assertEqual(model.generate(self.image, self.text, seed=42).text, 'answer')
 
     def test_unknown_families_fail_before_engine_generation(self):
-        for name in ('org/unknown', 'org/qwen-other', 'org/not-internvl', 'Qwen/Qwen3-8B'):
+        for name in ['org/unknown', 'org/qwen-other', 'org/not-internvl', 'Qwen/Qwen3-8B']:
             with self.subTest(name=name):
                 model = make_model('qwen3-vl-8b')
                 model.model_name = name
@@ -165,7 +165,7 @@ class PromptContractTest(unittest.TestCase):
                 models.ModelConfig('x', 'x', prompt_policy=policy)
 
     def test_template_policy_and_digest_reach_the_pipeline_trace(self):
-        for policy in ('model', 'series_2026_09_05'):
+        for policy in ['model', 'series_2026_09_05']:
             with self.subTest(policy=policy):
                 model = make_model('qwen3-vl-8b', policy)
                 model._engine.generate.return_value = [SimpleNamespace(outputs=[SimpleNamespace(
@@ -201,7 +201,8 @@ class PromptContractTest(unittest.TestCase):
             models.load_model_from_yaml(str(path), 'm')
             self.assertEqual(wrapper.call_args.args[0].prompt_policy, 'series_2026_09_05')
         runner = ExperimentRunner.__new__(ExperimentRunner)
-        runner.config, runner._loaded_models = cfg, {}
+        runner.config = cfg
+        runner._loaded_models = {}
         with patch.object(models, 'VLLMModel') as wrapper:
             runner._get_model('m')
             self.assertEqual(wrapper.call_args.args[0].prompt_policy, 'series_2026_09_05')
@@ -226,13 +227,25 @@ class PromptContractTest(unittest.TestCase):
         model._engine.generate.assert_not_called()
 
 
+@dataclass(frozen=True, slots=True)
+class _SmoothVLMCase:
+    expected_count: int
+    overrides: dict[str, int] | None
+
+
 class ExecutorContractTest(unittest.TestCase):
     def test_smoothvlm_default_ten_and_explicit_five_are_visible_in_trace(self):
-        for count, overrides in {10: None, 5: {'num_samples': 5}}.items():
+        cases = [
+            _SmoothVLMCase(expected_count=10, overrides=None),
+            _SmoothVLMCase(expected_count=5, overrides={'num_samples': 5}),
+        ]
+        for case in cases:
+            count = case.expected_count
             with self.subTest(count=count):
                 model = SimpleNamespace(generate=Mock(return_value=models.GenerationOutput('ordinary answer')))
-                result = build_defense_pipeline('D3', model, defense_overrides=overrides, implementation="faithful")(
-                    Image.new('RGB', (32, 32)), 'q', seed=42)
+                pipeline = build_defense_pipeline(
+                    'D3', model, defense_overrides=case.overrides, implementation="faithful")
+                result = pipeline(Image.new('RGB', (32, 32)), 'q', seed=42)
                 self.assertEqual(result.metadata['defense_pipeline'][0]['parameters']['num_samples'], count)
                 self.assertEqual(result.metadata['smoothvlm']['expected_votes'], count)
                 self.assertEqual(model.generate.call_count, count)

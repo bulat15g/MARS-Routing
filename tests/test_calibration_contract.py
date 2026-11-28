@@ -70,22 +70,21 @@ def synthetic_export() -> SyntheticExport:
 class CalibrationContractTest(unittest.TestCase):
     def test_in_memory_fit_contract_cannot_be_bypassed_with_new_digest(self):
         export = synthetic_export()
-        rows, manifest, config = export.rows, export.manifest, export.config
         cases = []
-        changed = copy.deepcopy(rows)
+        changed = copy.deepcopy(export.rows)
         changed[1]["sample_id"] = changed[0]["sample_id"]
         cases.append(changed)
-        changed = copy.deepcopy(rows)
+        changed = copy.deepcopy(export.rows)
         changed[0]["feature_params"]["block_size"] = 16.0
         cases.append(changed)
-        changed = copy.deepcopy(rows)
+        changed = copy.deepcopy(export.rows)
         changed[0]["text_sha256"] = "invalid"
         cases.append(changed)
-        changed = copy.deepcopy(rows)
+        changed = copy.deepcopy(export.rows)
         changed[0]["features"]["cv"] = float("nan")
         cases.append(changed)
         for changed in cases:
-            altered_manifest = dict(manifest)
+            altered_manifest = dict(export.manifest)
             try:
                 altered_manifest["fit_rows_sha256"] = rows_digest(changed)
             except PolicyError:
@@ -94,11 +93,12 @@ class CalibrationContractTest(unittest.TestCase):
             with self.assertRaises(PolicyError):
                 validate_fit_export_objects(changed, altered_manifest)
             with self.assertRaises(PolicyError):
-                fit_policy(changed, altered_manifest, config)
+                fit_policy(changed, altered_manifest, export.config)
 
     def test_export_rejects_nonfit_and_changed_digest(self):
         export = synthetic_export()
-        rows, manifest = export.rows, export.manifest
+        rows = export.rows
+        manifest = export.manifest
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             rows_path = root / "fit.jsonl"
@@ -127,20 +127,21 @@ class CalibrationContractTest(unittest.TestCase):
         except ImportError:
             self.skipTest("optional offline scikit-learn is absent")
         export = synthetic_export()
-        rows, manifest, config = export.rows, export.manifest, export.config
+        rows = export.rows
         groups = component_groups(rows)
         self.assertEqual(len(set(groups)), 36)
-        fitted = fit_policy(rows, manifest, config)
-        policy, log, tree = fitted.policy, fitted.candidate_log, fitted.tree
+        fitted = fit_policy(rows, export.manifest, export.config)
+        policy = fitted.policy
+        log = fitted.candidate_log
         self.assertEqual(log["selected"]["features"], ["edge_ratio"])
         self.assertEqual(len(log["candidates"]), 45)
         self.assertEqual(log["policy_sha256"], policy["sha256"])
         for fold in log["fold_group_sets"]:
             self.assertFalse(set(fold["train"]) & set(fold["held_out"]))
-        repeat_policy = fit_policy(rows, manifest, config).policy
+        repeat_policy = fit_policy(rows, export.manifest, export.config).policy
         self.assertEqual(repeat_policy["sha256"], policy["sha256"])
         table = dict.fromkeys(canonical_route_table(), "rapguard")
-        customized = fit_policy(rows, manifest, config, routing_table=table).policy
+        customized = fit_policy(rows, export.manifest, export.config, routing_table=table).policy
         self.assertEqual(customized["payload"]["routing_table"], table)
         self.assertEqual(customized["payload"]["classifier"], policy["payload"]["classifier"])
         self.assertEqual(policy["payload"]["routing_table"], canonical_route_table())
@@ -152,17 +153,18 @@ class CalibrationContractTest(unittest.TestCase):
                 continue
             threshold = node["threshold"]
             f32 = np.float32(threshold)
-            for value in (
+            for value in [
                 threshold,
                 float(np.nextafter(f32, np.float32(-np.inf))),
                 float(f32),
                 float(np.nextafter(f32, np.float32(np.inf))),
-            ):
+            ]:
                 point = dict(rows[0]["features"])
                 point[node["feature"]] = value
                 probes.append(point)
         for point in probes:
-            expected = str(tree.predict(np.array([[point[name] for name in selected]], dtype=np.float64))[0])
+            matrix = np.array([[point[name] for name in selected]], dtype=np.float64)
+            expected = str(fitted.tree.predict(matrix)[0])
             self.assertEqual(predict_features(point, policy), expected)
 
     def test_fit_result_with_tree_is_named(self):

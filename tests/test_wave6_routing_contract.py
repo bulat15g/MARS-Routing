@@ -52,7 +52,7 @@ def test_assigned_never_substitutes_a_cheaper_cover_and_zero_cost_is_valid():
 def test_probability_bounds_apply_even_inside_sum_tolerance():
     # The public expectation API must reject a probability >1, even if the
     # floating-point sum is within tolerance of 1. No private helper oracle.
-    for probability in (1 + 5e-13, -5e-13):
+    for probability in [1 + 5e-13, -5e-13]:
         priors = {"clean": probability} if probability > 1 else {"clean": probability, "patch": 1.0}
         effects = {label: {"none": 0.5} for label in priors}
         confusion = {label: {"clean": 1.0} for label in priors}
@@ -74,7 +74,7 @@ def test_ndarray_grayscale_uses_rgb_weights_and_ignores_alpha():
                     [[0, 0, 100], [100, 100, 100]]], dtype=np.uint8)
     expected = np.array([[29, 58], [11, 99]], dtype=np.uint8)
     np.testing.assert_array_equal(routing.normalize_image(rgb), expected)
-    for alpha in (0, 255):
+    for alpha in [0, 255]:
         rgba = np.concatenate([rgb, np.full((2, 2, 1), alpha, dtype=np.uint8)], axis=2)
         np.testing.assert_array_equal(routing.normalize_image(rgba), expected)
 
@@ -135,8 +135,8 @@ def test_saved_policy_uses_fixed_feature_contract_and_one_row_provenance():
     payload["fit_provenance"].update(n_rows=1, n_groups=1)
     policy = saved.make_policy(payload)
     assert saved.predict_features({"edge_ratio": 0.0}, policy) == "clean"
-    for params in ({"gradient_threshold": 31, "block_size": 16},
-                   {"gradient_threshold": 30, "block_size": 17}):
+    for params in [{"gradient_threshold": 31, "block_size": 16},
+                   {"gradient_threshold": 30, "block_size": 17}]:
         bad = copy.deepcopy(payload)
         bad["classifier"]["feature_params"] = params
         with pytest.raises(saved.PolicyError):

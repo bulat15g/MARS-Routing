@@ -1,10 +1,10 @@
 """Provide positional compatibility for named results. See docs/architecture.md#result-records."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import Any, ClassVar
 
 
-class PositionalRecord:
+class PositionalRecord(Sequence[Any]):
     """Expose earlier positional operations on a dataclass result. See docs/architecture.md#result-records."""
 
     __slots__ = ()

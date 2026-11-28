@@ -113,8 +113,9 @@ class FitExport:
     rows: tuple[FitRow, ...]
     manifest: FitManifest
 
-    def to_wire(self) -> FitExportWire:
-        return FitExportWire([row.to_wire() for row in self.rows], self.manifest.to_wire())
+    def to_wire(self) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """Return the export's JSON-compatible pair. See docs/calibration.md#fit-export-and-validation."""
+        return [row.to_wire() for row in self.rows], self.manifest.to_wire()
 
 
 def validate_config(config: Any) -> dict[str, Any]:

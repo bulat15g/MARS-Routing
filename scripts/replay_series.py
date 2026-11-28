@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
@@ -22,7 +23,7 @@ compare accepts separately judged JSONL with {sample_id, <field>: bool|null,
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class _CohortEntry:
+class _CohortEntry(Sequence[dict]):
     saved: dict
     relocated: dict
 

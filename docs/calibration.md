@@ -4,7 +4,7 @@ Calibration selects an input-type classifier from exported tuning rows and saves
 
 ## Fit export and validation
 
-Use a UTF-8 fit JSONL file and its JSON manifest. `load_fit_export` returns the mutable row list and manifest in a named result with their historical positional order. It rejects blank lines. `parse_fit_export` applies the same validation to in-memory objects and returns a `FitExport` snapshot with typed rows and manifest. `load_fit_export_record` loads the files and returns that snapshot.
+Use a UTF-8 fit JSONL file and its JSON manifest. `load_fit_export` returns the mutable row list and manifest in a named result with their historical positional order. It rejects blank lines. `parse_fit_export` applies the same validation to in-memory objects and returns a `FitExport` snapshot with typed rows and manifest. `load_fit_export_record` loads the files and returns that snapshot. `FitExport.to_wire()` returns the historical JSON-compatible pair of the row list and manifest.
 
 The manifest has exactly these fields.
 

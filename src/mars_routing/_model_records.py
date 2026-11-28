@@ -13,6 +13,10 @@ class TokenLogprob(PositionalRecord):
     token: str
     logprob: float
 
+    def to_wire(self) -> tuple[str, float]:
+        """Return the public logprob pair. See docs/architecture.md#result-records."""
+        return self.token, self.logprob
+
 
 def _logprob_value(entry: TokenLogprob | tuple[str, float]) -> float:
     if isinstance(entry, TokenLogprob):

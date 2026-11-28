@@ -190,8 +190,10 @@ class VLLMModel:
         logprobs_data = None
         if return_logprobs and output.logprobs:
             logprobs_data = [
-                [TokenLogprob(str(tok), float(getattr(lp, "logprob", lp)))
-                 for tok, lp in lp_dict.items()]
+                [
+                    TokenLogprob(str(tok), float(getattr(lp, "logprob", lp))).to_wire()
+                    for tok, lp in lp_dict.items()
+                ]
                 for lp_dict in output.logprobs
             ]
 

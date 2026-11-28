@@ -150,7 +150,7 @@ def _prepare_policy(outcomes, predictions, populations, components, *, weight, a
     predictions = _row_labels(predictions, len(values), "predictions")
     if any(not 0 <= value <= 1 for row in values for value in row.values()):
         raise ValueError("endpoint outcomes must lie in [0,1]")
-    for argument, name in ((populations, "populations"), (components, "components")):
+    for name, argument in {"populations": populations, "components": components}.items():
         if (not isinstance(argument, Sequence) or isinstance(argument, (str, bytes))
                 or len(argument) != len(values)):
             raise ValueError(f"{name} must align with paired rows")

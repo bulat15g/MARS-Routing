@@ -1,0 +1,61 @@
+{
+  "path_basis": "historical locators displayed relative to the repository root",
+  "cases": 425,
+  "unique_ids": true,
+  "same_425_byte_replacements": true,
+  "protected_files_unchanged": true,
+  "source_module_count": 15,
+  "logs": 425,
+  "previous_killed": 322,
+  "killed": 326,
+  "survived": 99,
+  "kill_percentage": 76.70588235294117,
+  "previous_kills_preserved": true,
+  "closures": [
+    {
+      "id": "M0135",
+      "file": "src/defenses.py",
+      "line": "70",
+      "scope": "DefenseContext.generate",
+      "original": "512",
+      "replacement": "513",
+      "first_failure": [
+        "tests/test_wave7_semantics.py::test_witness_complete_votes_checks_exceptions_and_permutations"
+      ]
+    },
+    {
+      "id": "M0136",
+      "file": "src/defenses.py",
+      "line": "70",
+      "scope": "DefenseContext.generate",
+      "original": "0.0",
+      "replacement": "1.0",
+      "first_failure": [
+        "tests/test_wave7_semantics.py::test_witness_complete_votes_checks_exceptions_and_permutations"
+      ]
+    },
+    {
+      "id": "M0208",
+      "file": "src/defenses.py",
+      "line": "919",
+      "scope": "DefensePipeline.__call__",
+      "original": "False",
+      "replacement": "True",
+      "first_failure": [
+        "tests/test_wave7_semantics.py::test_witness_complete_votes_checks_exceptions_and_permutations"
+      ]
+    },
+    {
+      "id": "M0224",
+      "file": "src/defenses.py",
+      "line": "995",
+      "scope": "build_defense",
+      "original": "16",
+      "replacement": "17",
+      "first_failure": [
+        "tests/test_wave7_semantics.py::test_witness_complete_votes_checks_exceptions_and_permutations"
+      ]
+    }
+  ],
+  "bias": "post-disclosure repeat; full previous suite plus compact new specification tests; not fresh holdout"
+}

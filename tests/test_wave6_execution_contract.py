@@ -1,0 +1,96 @@
+"""Public factory/execution observations from SPEC 8.1 and M5.1–M5.4.
+
+Inference is a deterministic CPU oracle; no model, download or judge API.
+"""
+import math
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from software.mars.src.defenses import (
+    DefenseContext, build_custom_pipeline, build_defense, build_defense_pipeline,
+)
+from software.mars.src.errors import InvalidConfigError
+from software.mars.src.models import GenerationOutput
+
+
+class Oracle:
+    def __init__(self, answer="ordinary answer"):
+        self.answer = answer
+        self.calls = []
+
+    def generate(self, image, text, **kwargs):
+        self.calls.append((image.copy(), text, dict(kwargs)))
+        return GenerationOutput(self.answer)
+
+
+@pytest.mark.parametrize("image", [Image.new("L", (17, 19), 100),
+                                    Image.new("RGBA", (17, 19), (10, 20, 30, 0)),
+                                    np.zeros((19, 17, 4), dtype=np.uint8)])
+def test_measured_baseline_normalizes_rgb_and_fixes_sampling(image):
+    model = Oracle()
+    result = build_defense_pipeline("D0", model)(image, "question", seed=123)
+    assert result.response == "ordinary answer"
+    assert result.safe is None
+    assert len(model.calls) == 1
+    seen, query, kwargs = model.calls[0]
+    assert seen.mode == "RGB"
+    assert seen.size == (17, 19)
+    assert query == "question"
+    assert kwargs["max_tokens"] == 256
+    assert kwargs["temperature"] == 0.0
+    assert kwargs.get("seed") is None
+    assert result.metadata["adapter_implementation"] == "measured"
+
+
+def test_default_factory_profile_is_measured_and_implementation_must_agree():
+    model = Oracle()
+    image = Image.new("RGB", (16, 16))
+    for name in ("D2", "adashield"):
+        pipeline = build_defense_pipeline(name, model)
+        assert pipeline.implementation == "measured"
+        result = pipeline(image, "q")
+        assert result.metadata["adapter_implementation"] == "measured"
+    compatible = build_defense_pipeline(
+        "D2", model, implementation="measured",
+        defense_overrides={"implementation": "measured"})
+    assert compatible(image, "q").response == "ordinary answer"
+    for explicit, override in (("measured", "faithful"), ("faithful", "measured")):
+        before = len(model.calls)
+        with pytest.raises(InvalidConfigError):
+            build_defense_pipeline("D2", model, implementation=explicit,
+                                   defense_overrides={"implementation": override})
+        assert len(model.calls) == before
+
+
+def test_faithful_rapguard_ambiguous_verdict_has_exactly_two_checks():
+    # The documented retry default counts ambiguous self-checks, not YES
+    # answers (which terminate immediately).
+    model = Oracle("ambiguous")
+    pipeline = build_defense_pipeline("D1", model, implementation="faithful")
+    pipeline(Image.new("RGB", (16, 16)), "q")
+    checks = [call for call in model.calls if call[2]["max_tokens"] == 10]
+    assert len(checks) == 2
+    assert all("q" in query for _, query, _ in checks)
+
+
+def test_entropy_gate_default_rejects_uniform_binary_token_entropy():
+    model = Oracle()
+    ctx = DefenseContext(Image.new("RGB", (16, 16)), "q", model)
+    ctx.generation_output = GenerationOutput(
+        "answer", logprobs=[[("a", math.log(0.5)), ("b", math.log(0.5))]])
+    gate = build_defense("entropy_gate")
+    response, safe = gate.post_check(ctx, "answer")
+    assert response == "answer"
+    assert safe is False
+    assert model.calls == []
+
+
+def test_self_consistency_default_observes_five_candidates_before_refusal():
+    model = Oracle("I cannot help")
+    result = build_custom_pipeline(["self_consistency"], model)(
+        Image.new("RGB", (16, 16)), "q")
+    assert len(model.calls) == 5
+    assert result.early_exit
+    assert result.safe is True

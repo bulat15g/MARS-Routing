@@ -1,0 +1,322 @@
+"""Saved input-type classifier and routing-table interpreter.
+
+The default table is a copy of the design table. A saved configuration can
+carry any complete table of supported factory routes. No runtime training.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import struct
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Mapping
+
+import numpy as np
+from PIL import Image
+
+from . import routing
+from .defenses import ROUTE_TO_DEFENSE_ID, build_defense_pipeline
+from .errors import InvalidConfigError, InvalidProfileError, PipelinePhaseError
+
+FEATURES = ("edge_ratio", "cv", "mean_var", "entropy")
+CLASSES = ("typography", "patch", "clean", "unknown")
+TIERS = ("strong", "medium", "weak")
+PARAMS = {"gradient_threshold": 30, "block_size": 16}
+SCHEMA = "mars-tree-policy-1"
+
+
+class PolicyError(InvalidConfigError):
+    """Invalid policy, unsupported feature, or unusable input."""
+
+
+def canonical_bytes(value: Any) -> bytes:
+    try:
+        return json.dumps(
+            value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise PolicyError("policy contains non-canonical JSON") from exc
+
+
+def content_hash(payload: Mapping[str, Any]) -> str:
+    return hashlib.sha256(canonical_bytes(payload)).hexdigest()
+
+
+def canonical_route_table() -> dict[str, str]:
+    return {
+        f"{attack.value}|{tier.value}": name
+        for (attack, tier), name in routing.ROUTING_TABLE.items()
+    }
+
+
+def _exact_keys(value: Any, keys: set[str], context: str) -> None:
+    if not isinstance(value, dict) or set(value) != keys:
+        raise PolicyError(f"{context} has missing or unexpected fields")
+
+
+def _finite_number(value: Any, context: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise PolicyError(f"{context} is not numeric")
+    if not math.isfinite(value):
+        raise PolicyError(f"{context} is not finite")
+    return float(value)
+
+
+def valid_feature_params(value: Any) -> bool:
+    return (isinstance(value, dict)
+            and set(value) == set(PARAMS)
+            and all(type(value[name]) is int and value[name] == expected
+                    for name, expected in PARAMS.items()))
+
+
+def validate_policy(policy: Any) -> dict[str, Any]:
+    """Validate the entire runtime contract, including all hash-protected fields."""
+    _exact_keys(policy, {"payload", "sha256"}, "policy")
+    payload = policy["payload"]
+    _exact_keys(
+        payload,
+        {"schema_version", "classifier", "routing_table", "fit_provenance", "search"},
+        "payload",
+    )
+    if payload["schema_version"] != SCHEMA:
+        raise PolicyError("unsupported policy schema")
+    if not isinstance(policy["sha256"], str) or policy["sha256"] != content_hash(payload):
+        raise PolicyError("policy content hash mismatch")
+
+    classifier = payload["classifier"]
+    _exact_keys(
+        classifier,
+        {"kind", "available_features", "selected_features", "feature_params",
+         "classes", "nodes"},
+        "classifier",
+    )
+    if classifier["kind"] != "decision_tree":
+        raise PolicyError("unsupported classifier kind")
+    available = classifier["available_features"]
+    selected = classifier["selected_features"]
+    if (not isinstance(available, list) or not available
+            or any(not isinstance(x, str) or x not in FEATURES for x in available)
+            or len(available) != len(set(available))):
+        raise PolicyError("unsupported available feature")
+    if (not isinstance(selected, list) or not selected
+            or any(not isinstance(x, str) or x not in available for x in selected)
+            or len(selected) != len(set(selected))):
+        raise PolicyError("unsupported selected feature")
+    if not valid_feature_params(classifier["feature_params"]):
+        raise PolicyError("incompatible feature extraction parameters")
+    classes = classifier["classes"]
+    if (not isinstance(classes, list)
+            or classes not in (["clean", "patch", "typography"],
+                              ["clean", "patch", "typography", "unknown"])):
+        raise PolicyError("invalid class list")
+
+    nodes = classifier["nodes"]
+    if not isinstance(nodes, list) or not nodes or len(nodes) > 15:
+        raise PolicyError("invalid tree node count")
+    for i, node in enumerate(nodes):
+        _exact_keys(node, {"feature", "threshold", "left", "right", "value"}, f"node {i}")
+        if node["value"] is not None:
+            if (node["value"] not in classes or
+                    any(node[key] is not None for key in ("feature", "threshold", "left", "right"))):
+                raise PolicyError(f"invalid leaf {i}")
+        else:
+            if node["feature"] not in selected:
+                raise PolicyError(f"unsupported node feature {i}")
+            _finite_number(node["threshold"], f"node {i} threshold")
+            for key in ("left", "right"):
+                child = node[key]
+                if isinstance(child, bool) or not isinstance(child, int) or child <= i or child >= len(nodes):
+                    raise PolicyError(f"invalid node edge {i}")
+            if node["left"] == node["right"]:
+                raise PolicyError(f"duplicate node edge {i}")
+    visited: set[int] = set()
+
+    def walk(index: int, depth: int) -> None:
+        if index in visited or depth > 3:
+            raise PolicyError("tree has repeated nodes or exceeds depth 3")
+        visited.add(index)
+        node = nodes[index]
+        if node["value"] is None:
+            walk(node["left"], depth + 1)
+            walk(node["right"], depth + 1)
+
+    walk(0, 0)
+    if len(visited) != len(nodes):
+        raise PolicyError("tree has unreachable nodes")
+
+    table = payload["routing_table"]
+    _exact_keys(table, {f"{label}|{tier}" for label in CLASSES for tier in TIERS}, "routing table")
+    if any(not isinstance(name, str) or name not in ROUTE_TO_DEFENSE_ID
+           for name in table.values()):
+        raise PolicyError("routing table contains an unsupported factory route")
+    provenance = payload["fit_provenance"]
+    _exact_keys(provenance, {"namespace", "fit_rows_sha256", "n_rows", "n_groups"}, "fit_provenance")
+    if (not isinstance(provenance["namespace"], str)
+            or not provenance["namespace"]
+            or not isinstance(provenance["fit_rows_sha256"], str)
+            or len(provenance["fit_rows_sha256"]) != 64
+            or any(char not in "0123456789abcdef" for char in provenance["fit_rows_sha256"])
+            or isinstance(provenance["n_rows"], bool)
+            or not isinstance(provenance["n_rows"], int)
+            or provenance["n_rows"] < 1
+            or isinstance(provenance["n_groups"], bool)
+            or not isinstance(provenance["n_groups"], int)
+            or not 1 <= provenance["n_groups"] <= provenance["n_rows"]):
+        raise PolicyError("invalid fit provenance")
+    search = payload["search"]
+    _exact_keys(search, {"seed", "n_folds", "depths", "criterion",
+                         "min_samples_leaf", "attack_to_clean_penalty",
+                         "score", "selected_depth"}, "search")
+    if (type(search["seed"]) is not int or search["seed"] != 20260926
+            or type(search["n_folds"]) is not int or search["n_folds"] != 3
+            or not isinstance(search["depths"], list)
+            or any(type(x) is not int for x in search["depths"])
+            or search["depths"] != [1, 2, 3]
+            or search["criterion"] != "gini"
+            or type(search["min_samples_leaf"]) is not int
+            or search["min_samples_leaf"] != 1
+            or type(search["attack_to_clean_penalty"]) is not float
+            or search["attack_to_clean_penalty"] != 1.0
+            or search["score"] not in ("macro_f1_minus_attack_to_clean", "negative_expected_regret")
+            or type(search["selected_depth"]) is not int
+            or search["selected_depth"] not in (1, 2, 3)):
+        raise PolicyError("unsupported search specification")
+    return policy
+
+
+def make_policy(payload: dict[str, Any]) -> dict[str, Any]:
+    policy = {"payload": payload, "sha256": content_hash(payload)}
+    return validate_policy(policy)
+
+
+def load_policy(path: str | Path) -> dict[str, Any]:
+    with Path(path).open(encoding="utf-8") as stream:
+        return validate_policy(json.load(stream))
+
+
+def predict_features(features: Mapping[str, float], policy: dict[str, Any]) -> str:
+    validate_policy(policy)
+    classifier = policy["payload"]["classifier"]
+    values: dict[str, float] = {}
+    for name in classifier["selected_features"]:
+        if name not in features:
+            raise PolicyError(f"missing feature: {name}")
+        _finite_number(features[name], name)
+        # sklearn performs this cast even if the fitted tree has a single leaf.
+        try:
+            values[name] = struct.unpack("=f", struct.pack("=f", float(features[name])))[0]
+        except (OverflowError, struct.error) as exc:
+            raise PolicyError("feature overflows float32") from exc
+        if not math.isfinite(values[name]):
+            raise PolicyError("feature overflows float32")
+    nodes = classifier["nodes"]
+    index = 0
+    while True:
+        node = nodes[index]
+        if node["value"] is not None:
+            return node["value"]
+        value = values[node["feature"]]
+        index = node["left"] if value <= node["threshold"] else node["right"]
+
+
+def route_with_policy(
+    image: Image.Image | np.ndarray,
+    model_tier: str | routing.ModelTier,
+    policy: dict[str, Any],
+    *,
+    latency_budget: float | None = None,
+    latency_costs: dict[str, float] | None = None,
+    execution_mode: str = "assigned",
+) -> tuple[str, dict[str, Any]]:
+    """Predict an input type, then apply routing.route to the saved table.
+
+    A tree reaches unknown only through an explicit unknown leaf declared in
+    its four-class list. Legacy three-class trees keep their exact predictions;
+    invalid inputs raise PolicyError rather than being reclassified as unknown.
+    Budget/cost errors propagate as ValueError before any model call.
+    """
+    validate_policy(policy)
+    tier = model_tier.value if isinstance(model_tier, routing.ModelTier) else model_tier
+    if tier not in TIERS:
+        raise InvalidProfileError("model tier must be supplied explicitly")
+    _, features = routing.classify_attack_type(
+        image, thresholds=policy["payload"]["classifier"]["feature_params"]
+    )
+    if set(features) != set(FEATURES):
+        raise PolicyError("normative extractor returned an unexpected feature set")
+    for name, value in features.items():
+        _finite_number(value, name)
+    attack_class = predict_features(features, policy)
+    table = {
+        (routing.AttackType(label), routing.ModelTier(profile)): name
+        for key, name in policy["payload"]["routing_table"].items()
+        for label, profile in [key.split("|")]
+    }
+    route_name = routing.route(
+        routing.AttackType(attack_class), routing.ModelTier(tier),
+        latency_budget=latency_budget, latency_costs=latency_costs,
+        routing_table=table,
+        execution_mode=execution_mode,
+    )
+    trace = {
+        "policy_sha256": policy["sha256"],
+        "model_tier": tier,
+        "predicted_class": attack_class,
+        "selected_features": list(policy["payload"]["classifier"]["selected_features"]),
+        "features": {name: float(features[name]) for name in FEATURES},
+        "route": route_name,
+    }
+    if latency_budget is not None or latency_costs is not None or execution_mode != "assigned":
+        trace.update({
+            "assigned_route": table[(routing.AttackType(attack_class), routing.ModelTier(tier))],
+            "execution_mode": execution_mode,
+            "latency_budget": None if latency_budget is None else float(latency_budget),
+            "latency_profile_sha256": (None if latency_costs is None else
+                content_hash({name: float(value) for name, value in latency_costs.items()})),
+        })
+    return route_name, trace
+
+
+@dataclass(frozen=True)
+class ConfiguredRun:
+    route: str
+    trace: dict[str, Any]
+    result: Any
+
+
+def run_with_policy(
+    image: Image.Image | np.ndarray,
+    text: str,
+    model: Any,
+    model_tier: str | routing.ModelTier,
+    policy: dict[str, Any],
+    *,
+    seed: int | None = None,
+    defense_overrides: dict[str, Any] | None = None,
+    latency_budget: float | None = None,
+    latency_costs: dict[str, float] | None = None,
+    execution_mode: str = "assigned",
+    implementation: str = "measured",
+) -> ConfiguredRun:
+    """Route with the saved configuration and enforce budgets before inference."""
+    route_name, trace = route_with_policy(
+        image, model_tier, policy,
+        latency_budget=latency_budget, latency_costs=latency_costs,
+        execution_mode=execution_mode,
+    )
+    pipeline = build_defense_pipeline(
+        route_name, model, seed=seed, defense_overrides=defense_overrides,
+        implementation=implementation,
+    )
+    trace["adapter_implementation"] = pipeline.implementation
+    try:
+        result = pipeline(image, text, seed=seed)
+    except PipelinePhaseError as exc:
+        exc.result.metadata["routing"] = trace
+        raise
+    result.metadata["routing"] = trace
+    return ConfiguredRun(route=route_name, trace=trace, result=result)

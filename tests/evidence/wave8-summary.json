@@ -1,0 +1,45 @@
+{
+  "contract_red": {
+    "failed": 4
+  },
+  "full_tests": {
+    "passed": 337,
+    "skipped": 6,
+    "subtests_passed": 196
+  },
+  "coverage": {
+    "covered_branches": 637,
+    "total_branches": 832,
+    "old_controller_arcs_covered": 19
+  },
+  "decisions": {
+    "checked": 20,
+    "identical": 20,
+    "constant": 20
+  },
+  "explicit_series_routes": {
+    "checked": 400,
+    "matched": 400
+  },
+  "real_traces": {
+    "smoke": 96,
+    "replay": 800,
+    "matched": 896,
+    "generation_calls": 1641,
+    "copy_image_hashes_matched": 745
+  },
+  "scope": "trace equality conditional on fixed saved responses; measured; the later fresh-data series has no per-call log",
+  "artifacts": "External author-held contract and recorded-trace audit archive",
+  "release_built": false,
+  "final_tree_digest_computed": false,
+  "disclosed_mutation_regression": {
+    "count": 425,
+    "killed": 356,
+    "survived": 69,
+    "stage1_checked": 425,
+    "stage1_killed": 329,
+    "stage2_checked": 96,
+    "stage2_killed": 27,
+    "bias": "all survivors already read; post-disclosure regression evaluation, not held out"
+  }
+}

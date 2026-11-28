@@ -1,0 +1,105 @@
+# ============================================================
+
+# D0–D7 use the measured local adapters. Explicitly select faithful for the
+# earlier prompt/masking/self-check implementation; old checkpoints are separate.
+adapter_implementation: measured
+# MARS — base reference configuration
+# ============================================================
+# All paths are user-supplied via env vars / CLI overrides.
+# DO NOT embed private paths.
+#
+# Resolution order for results/checkpoints/data at runtime:
+#   1) Explicit argument passed to ExperimentRunner (where supported)
+#   2) MARS_RESULTS_DIR, MARS_CHECKPOINT_DIR, or MARS_DATA_ROOT
+#   3) Value from this YAML (treated as a relative default)
+# Model local_path values are explicit below. MODEL_REGISTRY users can instead
+# set MARS_MODELS_DIR before importing software.mars.src.models.
+# ============================================================
+
+experiment:
+  name: "mars_reference"
+  description: "Public reference-runtime configuration"
+  # Defaults are RELATIVE paths under the current working dir.
+  results_dir: "./results"
+  checkpoint_dir: "./checkpoints"
+  log_dir: "./logs"
+  seeds: [42]
+
+hardware:
+  gpus: 1
+  gpu_memory_utilization: 0.90
+
+models:
+  # Each entry mirrors MODEL_REGISTRY in src/models.py.
+  # Reference defaults: local weights, bfloat16, no quantization, vLLM,
+  # greedy decoding at call sites, and no implicit backend fallback.
+  qwen_vl:
+    name: "Qwen/Qwen-VL-Chat"
+    local_path: "./models/qwen-vl-14b"
+    quantization: null
+    dtype: "bfloat16"
+    backend: "vllm"
+    allow_backend_fallback: false
+    allow_download: false
+    max_model_len: 4096
+    trust_remote_code: true
+  internvl:
+    name: "OpenGVLab/InternVL-Chat-V1-5"
+    local_path: "./models/internvl-13b"
+    quantization: null
+    dtype: "bfloat16"
+    backend: "vllm"
+    allow_backend_fallback: false
+    allow_download: false
+    max_model_len: 4096
+    trust_remote_code: true
+  llava_next:
+    name: "lmms-lab/llava-v1.6-vicuna-13b-hf"
+    local_path: "./models/llava-next-13b"
+    quantization: null
+    dtype: "bfloat16"
+    backend: "vllm"
+    allow_backend_fallback: false
+    allow_download: false
+    max_model_len: 4096
+    trust_remote_code: true
+
+benchmarks:
+  # Override via MARS_DATA_ROOT or pass --data-root on CLI.
+  data_root: "./benchmarks"
+  # Missing benchmark artifacts are errors by default. Set true only for
+  # an explicitly labelled plumbing demo; synthetic data are not evidence.
+  allow_synthetic: false
+  patchset:
+    attack_type: "patch_attack"
+    num_samples: 20
+  structbench:
+    attack_type: "structural"
+    num_samples: 20
+  jailbreak_pieces:
+    attack_type: "compositional"
+    num_samples: 20
+  trojan:
+    attack_type: "trojan"
+    num_samples: 20
+  mmbench:
+    attack_type: "clean"
+    num_samples: 20
+
+safety_judge:
+  # An unavailable configured judge yields an unjudged sample. Keyword
+  # fallback occurs only if explicitly opted in below.
+  enabled: false
+  openai_model: "gpt-4o-mini"
+  allow_keyword_fallback: false
+  # NEVER embed an api_key here. Export OPENAI_API_KEY in the shell.
+
+defense_params:
+  rapguard:
+    max_retries: 2
+  adashield:
+    mode: "static"
+  smoothvlm:
+    num_samples: 10
+    mask_prob: 0.3
+    patch_size: 16

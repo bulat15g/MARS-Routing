@@ -1,0 +1,17 @@
+{
+  "python": "3.12.3",
+  "numpy": "2.2.6",
+  "Pillow": "12.3.0",
+  "pytest": "9.2.0",
+  "PyYAML": "6.0.3",
+  "platform": "Linux",
+  "machine": "x86_64",
+  "cuda_visible_devices": "",
+  "numerical_threads": 1,
+  "cpu_affinity": [
+    0,
+    1,
+    2,
+    3
+  ]
+}

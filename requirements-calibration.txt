@@ -1,0 +1,3 @@
+# Optional offline tree fitter; runtime policy interpreter uses requirements-cpu.txt only.
+-r requirements-cpu.txt
+scikit-learn>=1.3,<2

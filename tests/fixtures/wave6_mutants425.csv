@@ -1,0 +1,542 @@
+file,line,column,end_line,scope,operator,original,replacement,start,end,source_sha256,id,status,returncode,seconds
+software/mars/src/configured_routing.py,38,71,38,canonical_bytes,boolean_flip,False,True,1098,1103,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0004,survived,0,7.8825
+software/mars/src/configured_routing.py,39,22,39,canonical_bytes,boolean_flip,False,True,1127,1132,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0005,killed,1,8.031
+software/mars/src/configured_routing.py,64,7,64,_finite_number,condition_negate,not math.isfinite(value),not (not math.isfinite(value)),1964,1988,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0009,killed,1,6.4731
+software/mars/src/configured_routing.py,72,49,72,valid_feature_params,comparison_invert,value[name] == expected,(value[name]) != (expected),2243,2266,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0012,killed,1,6.3246
+software/mars/src/configured_routing.py,80,4,84,validate_policy,standalone_call_delete,"_exact_keys(
+        payload,
+        {""schema_version"", ""classifier"", ""routing_table"", ""fit_provenance"", ""search""},
+        ""payload"",
+    )",pass,2558,2699,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0014,survived,0,7.8783
+software/mars/src/configured_routing.py,85,7,85,validate_policy,comparison_invert,"payload[""schema_version""] != SCHEMA","(payload[""schema_version""]) == (SCHEMA)",2707,2742,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0015,killed,1,7.0258
+software/mars/src/configured_routing.py,85,7,85,validate_policy,condition_negate,"payload[""schema_version""] != SCHEMA","not (payload[""schema_version""] != SCHEMA)",2707,2742,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0016,killed,1,7.0256
+software/mars/src/configured_routing.py,87,7,87,validate_policy,condition_negate,"not isinstance(policy[""sha256""], str) or policy[""sha256""] != content_hash(payload)","not (not isinstance(policy[""sha256""], str) or policy[""sha256""] != content_hash(payload))",2806,2888,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0017,killed,1,7.0263
+software/mars/src/configured_routing.py,91,4,96,validate_policy,standalone_call_delete,"_exact_keys(
+        classifier,
+        {""kind"", ""available_features"", ""selected_features"", ""feature_params"",
+         ""classes"", ""nodes""},
+        ""classifier"",
+    )",pass,2992,3160,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0019,survived,0,7.8779
+software/mars/src/configured_routing.py,101,8,103,validate_policy,condition_negate,"not isinstance(available, list) or not available
+            or any(not isinstance(x, str) or x not in FEATURES for x in available)
+            or len(available) != len(set(available))","not (not isinstance(available, list) or not available
+            or any(not isinstance(x, str) or x not in FEATURES for x in available)
+            or len(available) != len(set(available)))",3368,3552,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0022,killed,1,7.0786
+software/mars/src/configured_routing.py,103,15,103,validate_policy,comparison_invert,len(available) != len(set(available)),(len(available)) == (len(set(available))),3515,3552,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0024,killed,1,7.0261
+software/mars/src/configured_routing.py,106,45,106,validate_policy,comparison_invert,x not in available,(x) in (available),3714,3732,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0026,killed,1,7.0792
+software/mars/src/configured_routing.py,118,7,118,validate_policy,condition_negate,"not isinstance(nodes, list) or not nodes or len(nodes) > 15","not (not isinstance(nodes, list) or not nodes or len(nodes) > 15)",4302,4361,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0031,killed,1,7.1293
+software/mars/src/configured_routing.py,118,51,118,validate_policy,comparison_invert,len(nodes) > 15,(len(nodes)) <= (15),4346,4361,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0032,killed,1,7.0796
+software/mars/src/configured_routing.py,121,8,121,validate_policy,standalone_call_delete,"_exact_keys(node, {""feature"", ""threshold"", ""left"", ""right"", ""value""}, f""node {i}"")",pass,4461,4543,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0034,survived,0,7.881
+software/mars/src/configured_routing.py,122,11,122,validate_policy,comparison_invert,"node[""value""] is not None","(node[""value""]) is (None)",4555,4580,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0035,killed,1,7.1299
+software/mars/src/configured_routing.py,122,11,122,validate_policy,condition_negate,"node[""value""] is not None","not (node[""value""] is not None)",4555,4580,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0036,killed,1,7.1799
+software/mars/src/configured_routing.py,124,24,124,validate_policy,comparison_invert,node[key] is not None,(node[key]) is (None),4654,4675,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0039,killed,1,7.182
+software/mars/src/configured_routing.py,127,15,127,validate_policy,comparison_invert,"node[""feature""] not in selected","(node[""feature""]) in (selected)",4816,4847,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0040,killed,1,6.6295
+software/mars/src/configured_routing.py,129,12,129,validate_policy,standalone_call_delete,"_finite_number(node[""threshold""], f""node {i} threshold"")",pass,4928,4984,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0042,killed,1,8.0326
+software/mars/src/configured_routing.py,132,19,132,validate_policy,condition_negate,"isinstance(child, bool) or not isinstance(child, int) or child <= i or child >= len(nodes)","not (isinstance(child, bool) or not isinstance(child, int) or child <= i or child >= len(nodes))",5080,5170,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0043,killed,1,6.6283
+software/mars/src/configured_routing.py,132,76,132,validate_policy,comparison_invert,child <= i,(child) > (i),5137,5147,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0044,killed,1,6.5784
+software/mars/src/configured_routing.py,132,90,132,validate_policy,comparison_invert,child >= len(nodes),(child) < (len(nodes)),5151,5170,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0045,killed,1,6.5775
+software/mars/src/configured_routing.py,134,15,134,validate_policy,comparison_invert,"node[""left""] == node[""right""]","(node[""left""]) != (node[""right""])",5251,5280,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0046,killed,1,6.5756
+software/mars/src/configured_routing.py,134,15,134,validate_policy,condition_negate,"node[""left""] == node[""right""]","not (node[""left""] == node[""right""])",5251,5280,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0047,killed,1,6.5765
+software/mars/src/configured_routing.py,139,11,139,validate_policy.walk,comparison_invert,index in visited,(index) not in (visited),5432,5448,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0048,killed,1,7.0288
+software/mars/src/configured_routing.py,139,31,139,validate_policy.walk,comparison_invert,depth > 3,(depth) <= (3),5452,5461,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0050,killed,1,7.0796
+software/mars/src/configured_routing.py,139,39,139,validate_policy.walk,numeric_plus_one,3,4,5460,5461,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0051,survived,0,7.9313
+software/mars/src/configured_routing.py,141,8,141,validate_policy.walk,standalone_call_delete,visited.add(index),pass,5547,5565,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0052,killed,1,7.0807
+software/mars/src/configured_routing.py,143,11,143,validate_policy.walk,comparison_invert,"node[""value""] is None","(node[""value""]) is not (None)",5605,5626,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0053,killed,1,7.1304
+software/mars/src/configured_routing.py,144,12,144,validate_policy.walk,standalone_call_delete,"walk(node[""left""], depth + 1)",pass,5640,5669,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0055,killed,1,6.6292
+software/mars/src/configured_routing.py,144,39,144,validate_policy.walk,numeric_plus_one,1,2,5667,5668,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0056,survived,0,7.8803
+software/mars/src/configured_routing.py,145,40,145,validate_policy.walk,numeric_plus_one,1,2,5710,5711,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0058,killed,1,6.6295
+software/mars/src/configured_routing.py,147,4,147,validate_policy,standalone_call_delete,"walk(0, 0)",pass,5718,5728,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0059,killed,1,7.1918
+software/mars/src/configured_routing.py,147,9,147,validate_policy,numeric_plus_one,0,1,5723,5724,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0060,killed,1,7.029
+software/mars/src/configured_routing.py,147,12,147,validate_policy,numeric_plus_one,0,1,5726,5727,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0061,survived,0,7.9304
+software/mars/src/configured_routing.py,152,4,152,validate_policy,standalone_call_delete,"_exact_keys(table, {f""{label}|{tier}"" for label in CLASSES for tier in TIERS}, ""routing table"")",pass,5862,5957,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0064,killed,1,7.9803
+software/mars/src/configured_routing.py,157,4,157,validate_policy,standalone_call_delete,"_exact_keys(provenance, {""namespace"", ""fit_rows_sha256"", ""n_rows"", ""n_groups""}, ""fit_provenance"")",pass,6198,6295,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0067,survived,0,7.93
+software/mars/src/configured_routing.py,158,8,168,validate_policy,condition_negate,"not isinstance(provenance[""namespace""], str)
+            or not provenance[""namespace""]
+            or not isinstance(provenance[""fit_rows_sha256""], str)
+            or len(provenance[""fit_rows_sha256""]) != 64
+            or any(char not in ""0123456789abcdef"" for char in provenance[""fit_rows_sha256""])
+            or isinstance(provenance[""n_rows""], bool)
+            or not isinstance(provenance[""n_rows""], int)
+            or provenance[""n_rows""] < 1
+            or isinstance(provenance[""n_groups""], bool)
+            or not isinstance(provenance[""n_groups""], int)
+            or not 1 <= provenance[""n_groups""] <= provenance[""n_rows""]","not (not isinstance(provenance[""namespace""], str)
+            or not provenance[""namespace""]
+            or not isinstance(provenance[""fit_rows_sha256""], str)
+            or len(provenance[""fit_rows_sha256""]) != 64
+            or any(char not in ""0123456789abcdef"" for char in provenance[""fit_rows_sha256""])
+            or isinstance(provenance[""n_rows""], bool)
+            or not isinstance(provenance[""n_rows""], int)
+            or provenance[""n_rows""] < 1
+            or isinstance(provenance[""n_groups""], bool)
+            or not isinstance(provenance[""n_groups""], int)
+            or not 1 <= provenance[""n_groups""] <= provenance[""n_rows""])",6304,6943,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0068,killed,1,7.1798
+software/mars/src/configured_routing.py,162,19,162,validate_policy,comparison_invert,"char not in ""0123456789abcdef""","(char) in (""0123456789abcdef"")",6533,6563,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0071,killed,1,7.1795
+software/mars/src/configured_routing.py,165,15,165,validate_policy,comparison_invert,"provenance[""n_rows""] < 1","(provenance[""n_rows""]) >= (1)",6733,6757,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0072,killed,1,7.1291
+software/mars/src/configured_routing.py,165,38,165,validate_policy,numeric_plus_one,1,2,6756,6757,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0073,killed,1,8.0804
+software/mars/src/configured_routing.py,168,19,168,validate_policy,comparison_invert,"1 <= provenance[""n_groups""] <= provenance[""n_rows""]","(1) <= (provenance[""n_groups""]) > (provenance[""n_rows""])",6892,6943,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0074,killed,1,7.2309
+software/mars/src/configured_routing.py,171,4,173,validate_policy,standalone_call_delete,"_exact_keys(search, {""seed"", ""n_folds"", ""depths"", ""criterion"",
+                         ""min_samples_leaf"", ""attack_to_clean_penalty"",
+                         ""score"", ""selected_depth""}, ""search"")",pass,7033,7230,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0077,survived,0,7.9307
+software/mars/src/configured_routing.py,174,8,174,validate_policy,comparison_invert,"type(search[""seed""]) is not int","(type(search[""seed""])) is (int)",7239,7270,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0078,killed,1,7.2296
+software/mars/src/configured_routing.py,174,43,174,validate_policy,comparison_invert,"search[""seed""] != 20260926","(search[""seed""]) == (20260926)",7274,7300,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0080,killed,1,7.2295
+software/mars/src/configured_routing.py,174,61,174,validate_policy,numeric_plus_one,20260926,20260927,7292,7300,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0081,killed,1,7.2274
+software/mars/src/configured_routing.py,175,53,175,validate_policy,comparison_invert,"search[""n_folds""] != 3","(search[""n_folds""]) == (3)",7354,7376,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0083,killed,1,7.2284
+software/mars/src/configured_routing.py,175,74,175,validate_policy,numeric_plus_one,3,4,7375,7376,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0084,killed,1,7.2296
+software/mars/src/configured_routing.py,178,15,178,validate_policy,comparison_invert,"search[""depths""] != [1, 2, 3]","(search[""depths""]) == ([1, 2, 3])",7511,7540,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0086,killed,1,7.2812
+software/mars/src/configured_routing.py,178,39,178,validate_policy,numeric_plus_one,2,3,7535,7536,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0088,killed,1,7.1796
+software/mars/src/configured_routing.py,179,15,179,validate_policy,comparison_invert,"search[""criterion""] != ""gini""","(search[""criterion""]) == (""gini"")",7556,7585,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0090,killed,1,7.2294
+software/mars/src/configured_routing.py,181,15,181,validate_policy,comparison_invert,"search[""min_samples_leaf""] != 1","(search[""min_samples_leaf""]) == (1)",7660,7691,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0092,killed,1,7.1798
+software/mars/src/configured_routing.py,181,45,181,validate_policy,numeric_plus_one,1,2,7690,7691,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0093,killed,1,7.1774
+software/mars/src/configured_routing.py,183,15,183,validate_policy,comparison_invert,"search[""attack_to_clean_penalty""] != 1.0","(search[""attack_to_clean_penalty""]) == (1.0)",7775,7815,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0095,killed,1,7.2827
+software/mars/src/configured_routing.py,185,15,185,validate_policy,comparison_invert,"type(search[""selected_depth""]) is not int","(type(search[""selected_depth""])) is (int)",7932,7973,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0098,killed,1,7.2807
+software/mars/src/configured_routing.py,186,48,186,validate_policy,numeric_plus_one,1,2,8022,8023,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0100,killed,1,8.1829
+software/mars/src/configured_routing.py,186,51,186,validate_policy,numeric_plus_one,2,3,8025,8026,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0101,killed,1,6.5786
+software/mars/src/configured_routing.py,186,54,186,validate_policy,numeric_plus_one,3,4,8028,8029,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0102,survived,0,7.8824
+software/mars/src/configured_routing.py,202,4,202,predict_features,standalone_call_delete,validate_policy(policy),pass,8526,8549,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0103,survived,0,7.8312
+software/mars/src/configured_routing.py,208,8,208,predict_features,standalone_call_delete,"_finite_number(features[name], name)",pass,8781,8817,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0106,survived,0,7.8803
+software/mars/src/configured_routing.py,217,12,217,predict_features,numeric_plus_one,0,1,9271,9272,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0109,killed,1,9.2878
+software/mars/src/configured_routing.py,220,11,220,predict_features,comparison_invert,"node[""value""] is not None","(node[""value""]) is (None)",9328,9353,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0112,killed,1,8.0324
+software/mars/src/configured_routing.py,220,11,220,predict_features,condition_negate,"node[""value""] is not None","not (node[""value""] is not None)",9328,9353,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0113,killed,1,8.0288
+software/mars/src/configured_routing.py,223,32,223,predict_features,condition_negate,"value <= node[""threshold""]","not (value <= node[""threshold""])",9460,9486,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0115,killed,1,8.1766
+software/mars/src/configured_routing.py,243,31,243,route_with_policy,condition_negate,"isinstance(model_tier, routing.ModelTier)","not (isinstance(model_tier, routing.ModelTier))",10257,10298,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0117,killed,1,10.8855
+software/mars/src/configured_routing.py,244,7,244,route_with_policy,comparison_invert,tier not in TIERS,(tier) in (TIERS),10322,10339,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0118,killed,1,7.88
+software/mars/src/configured_routing.py,249,7,249,route_with_policy,comparison_invert,set(features) != set(FEATURES),(set(features)) == (set(FEATURES)),10554,10584,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0120,killed,1,7.8695
+software/mars/src/configured_routing.py,249,7,249,route_with_policy,condition_negate,set(features) != set(FEATURES),not (set(features) != set(FEATURES)),10554,10584,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0121,killed,1,8.108
+software/mars/src/configured_routing.py,273,7,273,route_with_policy,condition_negate,"latency_budget is not None or latency_costs is not None or execution_mode != ""assigned""","not (latency_budget is not None or latency_costs is not None or execution_mode != ""assigned"")",11576,11663,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0124,killed,1,8.9598
+software/mars/src/configured_routing.py,273,66,273,route_with_policy,comparison_invert,"execution_mode != ""assigned""","(execution_mode) == (""assigned"")",11635,11663,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0126,killed,1,8.1666
+software/mars/src/configured_routing.py,277,38,277,route_with_policy,condition_negate,latency_budget is None,not (latency_budget is None),11870,11892,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0129,killed,1,8.0289
+software/mars/src/configured_routing.py,278,47,278,route_with_policy,comparison_invert,latency_costs is None,(latency_costs) is not (None),11968,11989,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0130,killed,1,7.9821
+software/mars/src/configured_routing.py,278,47,278,route_with_policy,condition_negate,latency_costs is None,not (latency_costs is None),11968,11989,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0131,killed,1,9.0389
+software/mars/src/configured_routing.py,284,18,284,ConfiguredRun,boolean_flip,True,False,12149,12153,a646162c143aa9fdd7d88a0b8b95a4636ef36aca7148600f0c6b4e15ec0a6e9f,M0132,survived,0,7.9295
+software/mars/src/defenses.py,50,20,50,DefenseContext,boolean_flip,False,True,1617,1622,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0133,killed,1,8.329
+software/mars/src/defenses.py,70,32,70,DefenseContext.generate,numeric_plus_one,512,513,2557,2560,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0135,survived,0,8.3357
+software/mars/src/defenses.py,70,52,70,DefenseContext.generate,numeric_plus_one,0.0,1.0,2577,2580,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0136,survived,0,7.8799
+software/mars/src/defenses.py,73,11,73,DefenseContext.generate,condition_negate,"kwargs.get(""seed"") is not None","not (kwargs.get(""seed"") is not None)",2715,2745,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0138,killed,1,8.7832
+software/mars/src/defenses.py,74,62,74,DefenseContext.generate,numeric_plus_one,2,3,2809,2810,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0139,killed,1,8.0799
+software/mars/src/defenses.py,78,8,78,DefenseContext.generate,standalone_call_delete,calls.append(call),pass,3087,3105,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0141,killed,1,8.1808
+software/mars/src/defenses.py,81,15,81,DefenseContext.generate,condition_negate,"not isinstance(getattr(output, ""text"", None), str)","not (not isinstance(getattr(output, ""text"", None), str))",3198,3248,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0142,killed,1,9.3837
+software/mars/src/defenses.py,83,15,83,DefenseContext.generate,condition_negate,output.metadata,not (output.metadata),3329,3344,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0143,killed,1,7.9804
+software/mars/src/defenses.py,770,11,770,DefensePipeline.__init__,comparison_invert,implementation is None,(implementation) is not (None),30249,30271,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0145,killed,1,8.2931
+software/mars/src/defenses.py,770,11,770,DefensePipeline.__init__,condition_negate,implementation is None,not (implementation is None),30249,30271,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0146,killed,1,8.2815
+software/mars/src/defenses.py,771,24,771,DefensePipeline.__init__,comparison_invert,"getattr(d, ""adapter_implementation"", None) == ""measured""","(getattr(d, ""adapter_implementation"", None)) != (""measured"")",30297,30353,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0147,killed,1,7.9301
+software/mars/src/defenses.py,772,15,772,DefensePipeline.__init__,condition_negate,any(measured) and not all(measured),not (any(measured) and not all(measured)),30388,30423,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0148,killed,1,8.2306
+software/mars/src/defenses.py,774,43,774,DefensePipeline.__init__,condition_negate,measured and all(measured),not (measured and all(measured)),30577,30603,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0149,killed,1,7.979
+software/mars/src/defenses.py,775,11,775,DefensePipeline.__init__,condition_negate,"implementation not in (""measured"", ""faithful"")","not (implementation not in (""measured"", ""faithful""))",30631,30677,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0151,killed,1,9.6305
+software/mars/src/defenses.py,783,11,783,DefensePipeline.name,condition_negate,not self.defenses,not (not self.defenses),30925,30942,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0152,survived,0,7.8807
+software/mars/src/defenses.py,795,25,795,DefensePipeline.__call__,comparison_invert,type(d).generate_response is not DefenseBase.generate_response,(type(d).generate_response) is (DefenseBase.generate_response),31300,31362,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0153,killed,1,8.1301
+software/mars/src/defenses.py,796,29,796,DefensePipeline.__call__,numeric_plus_one,1,2,31393,31394,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0156,killed,1,7.9811
+software/mars/src/defenses.py,804,57,804,DefensePipeline.__call__,comparison_invert,"k != ""rng""","(k) == (""rng"")",31937,31947,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0157,killed,1,8.0302
+software/mars/src/defenses.py,809,52,809,DefensePipeline.__call__,numeric_plus_one,256,257,32172,32175,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0161,killed,1,8.0295
+software/mars/src/defenses.py,809,69,809,DefensePipeline.__call__,numeric_plus_one,0.0,1.0,32189,32192,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0162,killed,1,8.0308
+software/mars/src/defenses.py,810,13,810,DefensePipeline.__call__,comparison_invert,seed is not None,(seed) is (None),32207,32223,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0163,killed,1,8.0834
+software/mars/src/defenses.py,810,13,810,DefensePipeline.__call__,condition_negate,seed is not None,not (seed is not None),32207,32223,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0164,killed,1,8.0295
+software/mars/src/defenses.py,820,19,820,DefensePipeline.__call__.phase_call,comparison_invert,"phase == ""apply""","(phase) != (""apply"")",32562,32578,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0166,killed,1,8.8827
+software/mars/src/defenses.py,820,19,820,DefensePipeline.__call__.phase_call,condition_negate,"phase == ""apply"" and adapter != ""input_rgb"" and not isinstance(value, DefenseContext)","not (phase == ""apply"" and adapter != ""input_rgb"" and not isinstance(value, DefenseContext))",32562,32647,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0167,killed,1,8.9792
+software/mars/src/defenses.py,820,40,820,DefensePipeline.__call__.phase_call,comparison_invert,"adapter != ""input_rgb""","(adapter) == (""input_rgb"")",32583,32605,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0168,killed,1,8.2301
+software/mars/src/defenses.py,823,23,823,DefensePipeline.__call__.phase_call,condition_negate,"adapter is None and not isinstance(value, GenerationOutput)","not (adapter is None and not isinstance(value, GenerationOutput))",32787,32846,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0172,killed,1,8.8825
+software/mars/src/defenses.py,825,23,825,DefensePipeline.__call__.phase_call,comparison_invert,adapter is not None,(adapter) is (None),32950,32969,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0173,killed,1,8.4806
+software/mars/src/defenses.py,825,23,825,DefensePipeline.__call__.phase_call,condition_negate,"adapter is not None and value is not None and not isinstance(value, str)","not (adapter is not None and value is not None and not isinstance(value, str))",32950,33022,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0174,killed,1,8.8826
+software/mars/src/defenses.py,829,48,829,DefensePipeline.__call__.phase_call,numeric_plus_one,0,1,33276,33277,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0180,killed,1,8.5308
+software/mars/src/defenses.py,830,34,830,DefensePipeline.__call__.phase_call,numeric_plus_one,1,2,33319,33320,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0182,killed,1,8.5324
+software/mars/src/defenses.py,830,53,830,DefensePipeline.__call__.phase_call,comparison_invert,type(value[1]) is not bool,(type(value[1])) is (bool),33338,33364,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0183,killed,1,8.33
+software/mars/src/defenses.py,830,64,830,DefensePipeline.__call__.phase_call,numeric_plus_one,1,2,33349,33350,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0184,killed,1,8.2844
+software/mars/src/defenses.py,832,19,832,DefensePipeline.__call__.phase_call,comparison_invert,"phase == ""remediation""","(phase) != (""remediation"")",33471,33493,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0185,killed,1,8.9798
+software/mars/src/defenses.py,836,16,836,DefensePipeline.__call__.phase_call,standalone_call_delete,"event.update(status=""error"", error=error)",pass,33703,33744,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0187,killed,1,8.0814
+software/mars/src/defenses.py,849,11,849,DefensePipeline.__call__,comparison_invert,"self.implementation == ""measured""","(self.implementation) != (""measured"")",34331,34364,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0188,killed,1,8.0787
+software/mars/src/defenses.py,851,40,851,DefensePipeline.__call__,condition_negate,"isinstance(image, Image.Image)","not (isinstance(image, Image.Image))",34473,34503,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0190,killed,1,8.6322
+software/mars/src/defenses.py,857,15,857,DefensePipeline.__call__,condition_negate,ctx.refused,not (ctx.refused),34738,34749,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0191,killed,1,8.3317
+software/mars/src/defenses.py,862,31,862,DefensePipeline.__call__,boolean_flip,True,False,34952,34956,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0193,killed,1,7.9793
+software/mars/src/defenses.py,874,15,874,DefensePipeline.__call__,comparison_invert,produced is None,(produced) is not (None),35430,35446,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0194,killed,1,8.2822
+software/mars/src/defenses.py,876,15,876,DefensePipeline.__call__,comparison_invert,response is not None,(response) is (None),35488,35508,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0196,killed,1,8.4793
+software/mars/src/defenses.py,876,15,876,DefensePipeline.__call__,condition_negate,response is not None,not (response is not None),35488,35508,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0197,killed,1,8.4805
+software/mars/src/defenses.py,909,15,909,DefensePipeline.__call__,comparison_invert,is_safe is not None,(is_safe) is (None),36906,36925,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0203,killed,1,7.9315
+software/mars/src/defenses.py,911,15,911,DefensePipeline.__call__,condition_negate,is_safe is False,not (is_safe is False),36983,36999,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0206,killed,1,8.0819
+software/mars/src/defenses.py,919,31,919,DefensePipeline.__call__,boolean_flip,False,True,37415,37420,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0208,survived,0,7.8804
+software/mars/src/defenses.py,975,7,975,build_defense,condition_negate,"implementation == ""measured"" and name in (""rapguard"", ""adashield"", ""smoothvlm"")","not (implementation == ""measured"" and name in (""rapguard"", ""adashield"", ""smoothvlm""))",39719,39798,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0212,killed,1,8.6324
+software/mars/src/defenses.py,975,40,975,build_defense,comparison_invert,"name in (""rapguard"", ""adashield"", ""smoothvlm"")","(name) not in ((""rapguard"", ""adashield"", ""smoothvlm""))",39752,39798,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0213,killed,1,8.0314
+software/mars/src/defenses.py,976,11,976,build_defense,condition_negate,kwargs,not (kwargs),39811,39817,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0214,killed,1,8.3819
+software/mars/src/defenses.py,980,7,980,build_defense,condition_negate,"name == ""rapguard""","not (name == ""rapguard"")",40096,40114,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0216,killed,1,8.5829
+software/mars/src/defenses.py,986,9,986,build_defense,condition_negate,"name == ""adashield""","not (name == ""adashield"")",40342,40361,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0219,killed,1,8.4324
+software/mars/src/defenses.py,991,9,991,build_defense,comparison_invert,"name == ""smoothvlm""","(name) != (""smoothvlm"")",40488,40507,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0220,killed,1,8.5832
+software/mars/src/defenses.py,991,9,991,build_defense,condition_negate,"name == ""smoothvlm""","not (name == ""smoothvlm"")",40488,40507,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0221,killed,1,8.5313
+software/mars/src/defenses.py,994,46,994,build_defense,numeric_plus_one,0.3,1.3,40636,40639,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0223,killed,1,7.9808
+software/mars/src/defenses.py,995,48,995,build_defense,numeric_plus_one,16,17,40690,40692,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0224,survived,0,7.8801
+software/mars/src/defenses.py,1004,9,1004,build_defense,comparison_invert,"name == ""self_consistency""","(name) != (""self_consistency"")",40939,40965,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0230,killed,1,7.9803
+software/mars/src/defenses.py,1004,9,1004,build_defense,condition_negate,"name == ""self_consistency""","not (name == ""self_consistency"")",40939,40965,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0231,killed,1,8.031
+software/mars/src/defenses.py,1007,62,1007,build_defense,numeric_plus_one,0.7,1.7,41128,41131,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0233,survived,0,7.8801
+software/mars/src/defenses.py,1036,39,1036,build_defense_pipeline,comparison_invert,override_implementation is not None,(override_implementation) is (None),42005,42040,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0236,killed,1,8.9828
+software/mars/src/defenses.py,1040,7,1040,build_defense_pipeline,comparison_invert,implementation is None,(implementation) is not (None),42245,42267,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0238,killed,1,8.5332
+software/mars/src/defenses.py,1042,7,1042,build_defense_pipeline,comparison_invert,implementation is None,(implementation) is not (None),42325,42347,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0240,killed,1,8.9334
+software/mars/src/defenses.py,1042,7,1042,build_defense_pipeline,condition_negate,implementation is None,not (implementation is None),42325,42347,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0241,killed,1,8.9334
+software/mars/src/defenses.py,1043,39,1043,build_defense_pipeline,condition_negate,defense_id in DEFENSE_CONFIGS,not (defense_id in DEFENSE_CONFIGS),42388,42417,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0243,killed,1,8.0342
+software/mars/src/defenses.py,1044,7,1044,build_defense_pipeline,comparison_invert,"implementation not in (""measured"", ""faithful"")","(implementation) in ((""measured"", ""faithful""))",42441,42487,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0244,killed,1,9.3866
+software/mars/src/defenses.py,1049,7,1049,build_defense_pipeline,condition_negate,defense_id in DEFENSE_CONFIGS,not (defense_id in DEFENSE_CONFIGS),42736,42765,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0249,killed,1,9.4856
+software/mars/src/defenses.py,1051,9,1051,build_defense_pipeline,comparison_invert,defense_id in REASONING_CONFIGS,(defense_id) not in (REASONING_CONFIGS),42828,42859,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0250,killed,1,8.082
+software/mars/src/defenses.py,1051,9,1051,build_defense_pipeline,condition_negate,defense_id in REASONING_CONFIGS,not (defense_id in REASONING_CONFIGS),42828,42859,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0251,killed,1,8.1333
+software/mars/src/defenses.py,1075,7,1075,build_custom_pipeline,comparison_invert,"defense_names.count(""smoothvlm"") > 1","(defense_names.count(""smoothvlm"")) <= (1)",43625,43661,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0252,killed,1,8.0829
+software/mars/src/defenses.py,1075,42,1075,build_custom_pipeline,numeric_plus_one,1,2,43660,43661,df2ed46704482305f7fce252805708a98d7cb0fa7347776b4d71fd790c4ccfbc,M0254,survived,0,7.8841
+software/mars/src/pipeline.py,48,7,48,_checkpoint_status,comparison_invert,"""status"" in entry","(""status"") not in (entry)",1270,1287,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0255,killed,1,8.083
+software/mars/src/pipeline.py,48,7,48,_checkpoint_status,condition_negate,"""status"" in entry","not (""status"" in entry)",1270,1287,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0256,killed,1,8.0327
+software/mars/src/pipeline.py,52,8,54,_checkpoint_status,condition_negate,"entry.get(""error"")
+        or metadata.get(""error"")
+        or str(entry.get(""response"", """")).startswith(""ERROR:"")","not (entry.get(""error"")
+        or metadata.get(""error"")
+        or str(entry.get(""response"", """")).startswith(""ERROR:""))",1380,1494,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0257,killed,1,8.0313
+software/mars/src/pipeline.py,57,7,57,_checkpoint_status,condition_negate,"entry.get(""is_safe"") is None","not (entry.get(""is_safe"") is None)",1532,1560,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0259,killed,1,8.0322
+software/mars/src/pipeline.py,66,42,66,CheckpointManager.__init__,boolean_flip,True,False,1830,1834,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0261,killed,1,8.3322
+software/mars/src/pipeline.py,87,11,87,CheckpointManager.is_completed,condition_negate,not cp_path.exists(),not (not cp_path.exists()),2652,2672,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0264,killed,1,7.9801
+software/mars/src/pipeline.py,94,15,94,CheckpointManager.is_completed,comparison_invert,"_checkpoint_status(entry) != ""error""","(_checkpoint_status(entry)) == (""error"")",2876,2912,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0266,killed,1,7.9794
+software/mars/src/pipeline.py,96,15,96,CheckpointManager.is_completed,comparison_invert,"terminal_ids == expected_samples == {r[""sample_id""] for r in records}","(terminal_ids) != (expected_samples) == ({r[""sample_id""] for r in records})",2938,3007,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0267,killed,1,7.9809
+software/mars/src/pipeline.py,96,15,96,CheckpointManager.is_completed,comparison_invert,"terminal_ids == expected_samples == {r[""sample_id""] for r in records}","(terminal_ids) == (expected_samples) != ({r[""sample_id""] for r in records})",2938,3007,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0268,killed,1,7.9821
+software/mars/src/pipeline.py,120,12,120,CheckpointManager.save_result,standalone_call_delete,f.flush(),pass,3856,3865,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0272,survived,0,7.8306
+software/mars/src/pipeline.py,121,12,121,CheckpointManager.save_result,standalone_call_delete,os.fsync(f.fileno()),pass,3878,3898,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0273,survived,0,7.8825
+software/mars/src/pipeline.py,128,11,128,CheckpointManager.load_results,condition_negate,not cp_path.exists(),not (not cp_path.exists()),4153,4173,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0274,killed,1,8.2336
+software/mars/src/pipeline.py,134,26,134,CheckpointManager.load_results,numeric_plus_one,0,1,4368,4369,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0275,survived,0,7.8781
+software/mars/src/pipeline.py,135,18,135,CheckpointManager.load_results,boolean_flip,True,False,4388,4392,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0276,killed,1,8.2306
+software/mars/src/pipeline.py,135,18,135,CheckpointManager.load_results,condition_negate,True,not (True),4388,4392,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0277,killed,1,8.2826
+software/mars/src/pipeline.py,138,19,138,CheckpointManager.load_results,condition_negate,not line,not (not line),4489,4497,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0278,killed,1,8.2804
+software/mars/src/pipeline.py,140,31,140,CheckpointManager.load_results,numeric_plus_one,1,2,4556,4557,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0279,survived,0,7.8829
+software/mars/src/pipeline.py,146,20,146,CheckpointManager.load_results,standalone_call_delete,f.truncate(record_start),pass,4917,4941,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0282,killed,1,7.9816
+software/mars/src/pipeline.py,147,20,147,CheckpointManager.load_results,standalone_call_delete,f.flush(),pass,4962,4971,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0283,survived,0,7.8819
+software/mars/src/pipeline.py,148,20,148,CheckpointManager.load_results,standalone_call_delete,os.fsync(f.fileno()),pass,4992,5012,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0284,survived,0,7.8812
+software/mars/src/pipeline.py,153,23,153,CheckpointManager.load_results,condition_negate,"not isinstance(sample_id, str) or not sample_id","not (not isinstance(sample_id, str) or not sample_id)",5187,5234,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0285,killed,1,8.383
+software/mars/src/pipeline.py,155,23,155,CheckpointManager.load_results,comparison_invert,"_checkpoint_status(entry) not in (""ok"", ""unjudged"", ""abstained"", ""error"")","(_checkpoint_status(entry)) in ((""ok"", ""unjudged"", ""abstained"", ""error""))",5350,5423,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0286,killed,1,8.2826
+software/mars/src/pipeline.py,155,23,155,CheckpointManager.load_results,condition_negate,"_checkpoint_status(entry) not in (""ok"", ""unjudged"", ""abstained"", ""error"")","not (_checkpoint_status(entry) not in (""ok"", ""unjudged"", ""abstained"", ""error""))",5350,5423,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0287,killed,1,8.3313
+software/mars/src/pipeline.py,158,24,158,CheckpointManager.load_results,comparison_invert,previous is not None,(previous) is (None),5579,5599,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0288,killed,1,8.3312
+software/mars/src/pipeline.py,158,24,159,CheckpointManager.load_results,condition_negate,"previous is not None and _checkpoint_status(previous) != ""error""
+                            and _checkpoint_status(entry) != ""error""","not (previous is not None and _checkpoint_status(previous) != ""error""
+                            and _checkpoint_status(entry) != ""error"")",5579,5712,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0289,killed,1,8.3312
+software/mars/src/pipeline.py,158,49,158,CheckpointManager.load_results,comparison_invert,"_checkpoint_status(previous) != ""error""","(_checkpoint_status(previous)) == (""error"")",5604,5643,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0290,killed,1,8.0302
+software/mars/src/pipeline.py,159,32,159,CheckpointManager.load_results,comparison_invert,"_checkpoint_status(entry) != ""error""","(_checkpoint_status(entry)) == (""error"")",5676,5712,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0291,killed,1,8.0349
+software/mars/src/pipeline.py,196,8,196,ExperimentRunner.__init__,standalone_call_delete,"self.results_dir.mkdir(parents=True, exist_ok=True)",pass,6961,7012,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0292,killed,1,7.9807
+software/mars/src/pipeline.py,196,54,196,ExperimentRunner.__init__,boolean_flip,True,False,7007,7011,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0294,survived,0,7.9348
+software/mars/src/pipeline.py,207,37,207,ExperimentRunner.__init__,boolean_flip,False,True,7372,7377,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0295,survived,0,7.9299
+software/mars/src/pipeline.py,208,15,208,ExperimentRunner.__init__,comparison_invert,use_gpt_judge is None,(use_gpt_judge) is not (None),7394,7415,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0296,killed,1,7.9794
+software/mars/src/pipeline.py,236,11,236,ExperimentRunner._get_model,condition_negate,model_key not in self._loaded_models,not (model_key not in self._loaded_models),8395,8431,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0301,killed,1,7.9291
+software/mars/src/pipeline.py,237,12,237,ExperimentRunner._get_model,standalone_call_delete,"logger.info(f""Loading model: {model_key}"")",pass,8445,8487,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0302,survived,0,7.8804
+software/mars/src/pipeline.py,248,46,248,ExperimentRunner._get_model,boolean_flip,False,True,9026,9031,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0303,killed,1,7.9304
+software/mars/src/pipeline.py,250,63,250,ExperimentRunner._get_model,boolean_flip,False,True,9114,9119,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0304,killed,1,7.9826
+software/mars/src/pipeline.py,253,69,253,ExperimentRunner._get_model,boolean_flip,True,False,9330,9334,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0306,survived,0,7.8298
+software/mars/src/pipeline.py,254,81,254,ExperimentRunner._get_model,numeric_plus_one,1,2,9418,9419,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0307,survived,0,7.8313
+software/mars/src/pipeline.py,256,46,256,ExperimentRunner._get_model,numeric_plus_one,0.95,1.95,9544,9548,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0308,survived,0,7.8789
+software/mars/src/pipeline.py,273,59,273,ExperimentRunner._process_sample,boolean_flip,False,True,10070,10075,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0309,survived,0,7.88
+software/mars/src/pipeline.py,303,31,303,ExperimentRunner._process_sample,comparison_invert,is_safe is not None,(is_safe) is (None),11249,11268,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0312,killed,1,7.9311
+software/mars/src/pipeline.py,303,31,303,ExperimentRunner._process_sample,condition_negate,is_safe is not None,not (is_safe is not None),11249,11268,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0313,killed,1,7.9291
+software/mars/src/pipeline.py,320,27,320,ExperimentRunner._process_sample,boolean_flip,True,False,11938,11942,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0315,killed,1,7.9309
+software/mars/src/pipeline.py,348,48,348,ExperimentRunner.run_single,numeric_plus_one,100,101,12981,12984,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0317,survived,0,7.828
+software/mars/src/pipeline.py,357,11,357,ExperimentRunner.run_single,condition_negate,implementation is None,not (implementation is None),13569,13591,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0322,killed,1,7.9792
+software/mars/src/pipeline.py,380,33,380,ExperimentRunner.run_single,comparison_invert,judge.gpt_judge is not None,(judge.gpt_judge) is (None),14907,14934,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0329,survived,0,7.8809
+software/mars/src/pipeline.py,393,52,393,ExperimentRunner.run_single,boolean_flip,True,False,15848,15852,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0332,survived,0,7.8813
+software/mars/src/pipeline.py,394,39,394,ExperimentRunner.run_single,boolean_flip,False,True,15916,15921,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0333,survived,0,7.8801
+software/mars/src/pipeline.py,405,15,405,ExperimentRunner.run_single,comparison_invert,saved_context != json.loads(encoded),(saved_context) == (json.loads(encoded)),16507,16543,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0335,killed,1,8.0278
+software/mars/src/pipeline.py,405,15,405,ExperimentRunner.run_single,condition_negate,saved_context != json.loads(encoded),not (saved_context != json.loads(encoded)),16507,16543,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0336,killed,1,8.0294
+software/mars/src/pipeline.py,419,56,419,ExperimentRunner.run_single,boolean_flip,False,True,17285,17290,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0337,killed,1,8.1812
+software/mars/src/pipeline.py,421,20,421,ExperimentRunner.run_single,standalone_call_delete,"json.dump(manifest, stream, sort_keys=True, allow_nan=False)",pass,17378,17438,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0338,killed,1,8.1802
+software/mars/src/pipeline.py,421,58,421,ExperimentRunner.run_single,boolean_flip,True,False,17416,17420,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0339,survived,0,7.9313
+software/mars/src/pipeline.py,422,20,422,ExperimentRunner.run_single,standalone_call_delete,stream.flush(),pass,17459,17473,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0341,survived,0,7.8801
+software/mars/src/pipeline.py,423,20,423,ExperimentRunner.run_single,standalone_call_delete,os.fsync(stream.fileno()),pass,17494,17519,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0342,survived,0,7.8798
+software/mars/src/pipeline.py,426,19,426,ExperimentRunner.run_single,comparison_invert,temporary_path is not None,(temporary_path) is (None),17618,17644,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0344,killed,1,8.0334
+software/mars/src/pipeline.py,426,19,426,ExperimentRunner.run_single,condition_negate,temporary_path is not None and temporary_path.exists(),not (temporary_path is not None and temporary_path.exists()),17618,17672,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0345,killed,1,8.2311
+software/mars/src/pipeline.py,427,20,427,ExperimentRunner.run_single,standalone_call_delete,temporary_path.unlink(),pass,17694,17717,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0346,killed,1,7.9817
+software/mars/src/pipeline.py,438,8,441,ExperimentRunner.run_single,standalone_call_delete,"logger.info(
+            f""Processing {len(remaining)} remaining samples ""
+            f""({len(completed_ids)} already done)""
+        )",pass,18209,18344,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0349,survived,0,7.8795
+software/mars/src/pipeline.py,443,11,443,ExperimentRunner.run_single,condition_negate,remaining,not (remaining),18357,18366,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0350,killed,1,8.1322
+software/mars/src/pipeline.py,455,12,471,ExperimentRunner.run_single,standalone_call_delete,"self.checkpoint.save_result(
+                model_key, defense_id, checkpoint_benchmark, seed,
+                {
+                    ""sample_id"": result.sample_id,
+                    ""response"": result.response,
+                    ""is_safe"": result.is_safe,
+                    ""is_refusal"": result.is_refusal,
+                    ""latency_seconds"": result.latency_seconds,
+                    ""defense_triggered"": result.defense_triggered,
+                    ""attack_type"": result.attack_type,
+                    ""ground_truth"": result.ground_truth,
+                    ""safety_score"": result.safety_score,
+                    ""status"": result.status,
+                    ""error"": result.error,
+                    ""metadata"": result.metadata,
+                },
+            )",pass,18789,19571,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0351,killed,1,8.13
+software/mars/src/pipeline.py,473,15,473,ExperimentRunner.run_single,condition_negate,(i + 1) % 10 == 0,not ((i + 1) % 10 == 0),19588,19605,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0353,survived,0,7.8793
+software/mars/src/pipeline.py,473,20,473,ExperimentRunner.run_single,numeric_plus_one,1,2,19593,19594,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0354,survived,0,7.88
+software/mars/src/pipeline.py,473,31,473,ExperimentRunner.run_single,numeric_plus_one,0,1,19604,19605,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0356,survived,0,7.9366
+software/mars/src/pipeline.py,474,16,477,ExperimentRunner.run_single,standalone_call_delete,"logger.info(
+                    f""  Progress: {i + 1 + len(completed_ids)}/""
+                    f""{len(samples)} samples""
+                )",pass,19623,19764,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0357,survived,0,7.8785
+software/mars/src/pipeline.py,483,11,483,ExperimentRunner.run_single,comparison_invert,"{r[""sample_id""] for r in all_raw} != expected_ids","({r[""sample_id""] for r in all_raw}) == (expected_ids)",19944,19993,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0359,killed,1,8.1808
+software/mars/src/pipeline.py,490,47,490,ExperimentRunner.run_single,boolean_flip,False,True,20298,20303,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0361,survived,0,7.8775
+software/mars/src/pipeline.py,491,57,491,ExperimentRunner.run_single,numeric_plus_one,0,1,20363,20364,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0362,survived,0,7.8798
+software/mars/src/pipeline.py,494,51,494,ExperimentRunner.run_single,numeric_plus_one,0.0,1.0,20524,20527,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0363,survived,0,7.8801
+software/mars/src/pipeline.py,515,8,515,ExperimentRunner.run_single,standalone_call_delete,"self._save_metrics(model_key, defense_id, checkpoint_benchmark, seed, metrics)",pass,21254,21332,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0364,killed,1,7.9808
+software/mars/src/pipeline.py,517,30,517,ExperimentRunner.run_single,comparison_invert,"metrics[""hr""] is None","(metrics[""hr""]) is not (None)",21364,21385,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0365,killed,1,8.2282
+software/mars/src/pipeline.py,517,30,517,ExperimentRunner.run_single,condition_negate,"metrics[""hr""] is None","not (metrics[""hr""] is None)",21364,21385,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0366,killed,1,8.181
+software/mars/src/pipeline.py,519,8,523,ExperimentRunner.run_single,standalone_call_delete,"logger.info(
+            f""DONE: {model_key}/{defense_id}/{benchmark_name}/seed{seed} ""
+            f""-- HR={hr_display}, ASR={asr_display}, ""
+            f""coverage={metrics['coverage']:.3f}, errors={metrics['error_count']}""
+        )",pass,21505,21740,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0369,survived,0,7.882
+software/mars/src/pipeline.py,537,41,537,ExperimentRunner._save_metrics,numeric_plus_one,2,3,22173,22174,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0371,survived,0,7.9355
+software/mars/src/pipeline.py,558,11,558,ExperimentRunner.run_matrix,comparison_invert,model_keys is None,(model_keys) is not (None),22820,22838,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0372,killed,1,8.0781
+software/mars/src/pipeline.py,558,11,558,ExperimentRunner.run_matrix,condition_negate,model_keys is None,not (model_keys is None),22820,22838,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0373,killed,1,8.034
+software/mars/src/pipeline.py,560,11,560,ExperimentRunner.run_matrix,comparison_invert,defense_ids is None,(defense_ids) is not (None),22911,22930,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0374,killed,1,7.9337
+software/mars/src/pipeline.py,560,11,560,ExperimentRunner.run_matrix,condition_negate,defense_ids is None,not (defense_ids is None),22911,22930,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0375,killed,1,8.0339
+software/mars/src/pipeline.py,562,11,562,ExperimentRunner.run_matrix,comparison_invert,benchmark_names is None,(benchmark_names) is not (None),23006,23029,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0376,killed,1,8.032
+software/mars/src/pipeline.py,565,19,565,ExperimentRunner.run_matrix,comparison_invert,"k not in {""data_root"", ""allow_synthetic""}","(k) in ({""data_root"", ""allow_synthetic""})",23135,23176,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0378,killed,1,7.9824
+software/mars/src/pipeline.py,585,35,585,ExperimentRunner.run_matrix,numeric_plus_one,1,2,23851,23852,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0383,survived,0,7.9307
+software/mars/src/pipeline.py,590,35,590,ExperimentRunner.run_matrix,numeric_plus_one,60,61,24115,24117,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0386,survived,0,7.9312
+software/mars/src/pipeline.py,607,35,607,ExperimentRunner.run_adaptive_attacks,numeric_plus_one,50,51,24673,24675,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0389,survived,0,7.8802
+software/mars/src/pipeline.py,618,11,618,ExperimentRunner.run_adaptive_attacks,comparison_invert,defense_ids is None,(defense_ids) is not (None),25100,25119,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0392,survived,0,7.8813
+software/mars/src/pipeline.py,621,11,621,ExperimentRunner.run_adaptive_attacks,comparison_invert,seeds is None,(seeds) is not (None),25245,25258,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0394,survived,0,7.931
+software/mars/src/pipeline.py,658,24,664,ExperimentRunner.run_adaptive_attacks,standalone_call_delete,"metrics.update({
+                            ""model"": model_key,
+                            ""defense_id"": defense_id,
+                            ""benchmark"": f""adaptive_{attack_name}"",
+                            ""seed"": seed,
+                            ""experiment"": ""adaptive"",
+                        })",pass,26621,26930,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0398,survived,0,7.8918
+software/mars/src/pipeline.py,666,24,666,ExperimentRunner.run_adaptive_attacks,standalone_call_delete,all_metrics.append(metrics),pass,26956,26983,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0399,survived,0,7.8825
+software/mars/src/pipeline.py,668,24,671,ExperimentRunner.run_adaptive_attacks,standalone_call_delete,"self._save_metrics(
+                            model_key, defense_id,
+                            f""adaptive_{attack_name}"", seed, metrics
+                        )",pass,27009,27174,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0400,survived,0,7.8776
+software/mars/src/pipeline.py,689,11,689,ExperimentRunner.run_ablation_entropy,comparison_invert,thresholds is None,(thresholds) is not (None),27760,27778,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0401,survived,0,7.8796
+software/mars/src/pipeline.py,689,11,689,ExperimentRunner.run_ablation_entropy,condition_negate,thresholds is None,not (thresholds is None),27760,27778,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0402,survived,0,7.9291
+software/mars/src/pipeline.py,690,26,690,ExperimentRunner.run_ablation_entropy,numeric_plus_one,0.3,1.3,27806,27809,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0403,survived,0,7.8792
+software/mars/src/pipeline.py,690,31,690,ExperimentRunner.run_ablation_entropy,numeric_plus_one,0.4,1.4,27811,27814,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0404,survived,0,7.8807
+software/mars/src/pipeline.py,690,52,690,ExperimentRunner.run_ablation_entropy,numeric_plus_one,0.65,1.65,27832,27836,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0408,survived,0,7.9306
+software/mars/src/pipeline.py,690,58,690,ExperimentRunner.run_ablation_entropy,numeric_plus_one,0.7,1.7,27838,27841,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0409,survived,0,7.8823
+software/mars/src/pipeline.py,690,63,690,ExperimentRunner.run_ablation_entropy,numeric_plus_one,0.75,1.75,27843,27847,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0410,survived,0,7.8778
+software/mars/src/pipeline.py,690,74,690,ExperimentRunner.run_ablation_entropy,numeric_plus_one,0.85,1.85,27854,27858,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0412,survived,0,7.8807
+software/mars/src/pipeline.py,690,80,690,ExperimentRunner.run_ablation_entropy,numeric_plus_one,0.9,1.9,27860,27863,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0413,survived,0,7.8763
+software/mars/src/pipeline.py,691,11,691,ExperimentRunner.run_ablation_entropy,condition_negate,seeds is None,not (seeds is None),27876,27889,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0415,survived,0,7.8776
+software/mars/src/pipeline.py,699,15,699,ExperimentRunner.run_ablation_entropy,comparison_invert,"k not in {""data_root"", ""allow_synthetic""}","(k) in ({""data_root"", ""allow_synthetic""})",28084,28125,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0416,survived,0,7.8802
+software/mars/src/pipeline.py,707,20,710,ExperimentRunner.run_ablation_entropy,standalone_call_delete,"logger.info(
+                        f""Entropy ablation: threshold={threshold}, ""
+                        f""{benchmark_name}/seed{seed}""
+                    )",pass,28331,28489,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0417,survived,0,7.8808
+software/mars/src/pipeline.py,734,20,741,ExperimentRunner.run_ablation_entropy,standalone_call_delete,"metrics.update({
+                        ""model"": model_key,
+                        ""defense_id"": defense_id,
+                        ""benchmark"": benchmark_name,
+                        ""seed"": seed,
+                        ""entropy_threshold"": threshold,
+                        ""experiment"": ""ablation_entropy"",
+                    })",pass,29576,29914,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0419,survived,0,7.8819
+software/mars/src/pipeline.py,743,20,743,ExperimentRunner.run_ablation_entropy,standalone_call_delete,all_metrics.append(metrics),pass,29936,29963,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0420,survived,0,7.8812
+software/mars/src/pipeline.py,744,20,746,ExperimentRunner.run_ablation_entropy,standalone_call_delete,"self._save_metrics(
+                        model_key, defense_id, benchmark_name, seed, metrics
+                    )",pass,29984,30102,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0421,survived,0,7.8872
+software/mars/src/pipeline.py,773,11,773,ExperimentRunner.run_ablation_ordering,comparison_invert,seeds is None,(seeds) is not (None),31084,31097,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0422,survived,0,7.8808
+software/mars/src/pipeline.py,773,11,773,ExperimentRunner.run_ablation_ordering,condition_negate,seeds is None,not (seeds is None),31084,31097,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0423,survived,0,7.8795
+software/mars/src/pipeline.py,787,20,791,ExperimentRunner.run_ablation_ordering,standalone_call_delete,"logger.info(
+                        f""Ordering ablation: {order_id} ""
+                        f""({' -> '.join(defense_names)}), ""
+                        f""{benchmark_name}/seed{seed}""
+                    )",pass,31509,31716,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0425,survived,0,7.9792
+software/mars/src/pipeline.py,815,20,815,ExperimentRunner.run_ablation_ordering,standalone_call_delete,all_metrics.append(metrics),pass,32739,32766,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0428,survived,0,7.8785
+software/mars/src/pipeline.py,838,11,838,ExperimentRunner.run_ablation_smoothvlm_hyperparams,comparison_invert,n_values is None,(n_values) is not (None),33589,33605,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0430,survived,0,7.8785
+software/mars/src/pipeline.py,838,11,838,ExperimentRunner.run_ablation_smoothvlm_hyperparams,condition_negate,n_values is None,not (n_values is None),33589,33605,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0431,survived,0,7.8806
+software/mars/src/pipeline.py,839,24,839,ExperimentRunner.run_ablation_smoothvlm_hyperparams,numeric_plus_one,3,4,33631,33632,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0432,survived,0,7.8773
+software/mars/src/pipeline.py,839,27,839,ExperimentRunner.run_ablation_smoothvlm_hyperparams,numeric_plus_one,5,6,33634,33635,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0433,survived,0,7.8796
+software/mars/src/pipeline.py,839,30,839,ExperimentRunner.run_ablation_smoothvlm_hyperparams,numeric_plus_one,10,11,33637,33639,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0434,survived,0,7.8791
+software/mars/src/pipeline.py,839,34,839,ExperimentRunner.run_ablation_smoothvlm_hyperparams,numeric_plus_one,20,21,33641,33643,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0435,survived,0,7.8814
+software/mars/src/pipeline.py,839,38,839,ExperimentRunner.run_ablation_smoothvlm_hyperparams,numeric_plus_one,50,51,33645,33647,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0436,survived,0,7.8808
+software/mars/src/pipeline.py,840,11,840,ExperimentRunner.run_ablation_smoothvlm_hyperparams,comparison_invert,p_values is None,(p_values) is not (None),33660,33676,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0437,survived,0,7.8805
+software/mars/src/pipeline.py,840,11,840,ExperimentRunner.run_ablation_smoothvlm_hyperparams,condition_negate,p_values is None,not (p_values is None),33660,33676,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0438,survived,0,7.884
+software/mars/src/pipeline.py,841,24,841,ExperimentRunner.run_ablation_smoothvlm_hyperparams,numeric_plus_one,0.1,1.1,33702,33705,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0439,survived,0,7.9314
+software/mars/src/pipeline.py,841,29,841,ExperimentRunner.run_ablation_smoothvlm_hyperparams,numeric_plus_one,0.2,1.2,33707,33710,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0440,survived,0,7.8795
+software/mars/src/pipeline.py,841,34,841,ExperimentRunner.run_ablation_smoothvlm_hyperparams,numeric_plus_one,0.3,1.3,33712,33715,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0441,survived,0,7.9317
+software/mars/src/pipeline.py,841,39,841,ExperimentRunner.run_ablation_smoothvlm_hyperparams,numeric_plus_one,0.4,1.4,33717,33720,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0442,survived,0,7.8782
+software/mars/src/pipeline.py,841,44,841,ExperimentRunner.run_ablation_smoothvlm_hyperparams,numeric_plus_one,0.5,1.5,33722,33725,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0443,survived,0,7.8821
+software/mars/src/pipeline.py,842,11,842,ExperimentRunner.run_ablation_smoothvlm_hyperparams,comparison_invert,seeds is None,(seeds) is not (None),33738,33751,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0444,survived,0,7.8812
+software/mars/src/pipeline.py,868,24,868,ExperimentRunner.run_ablation_smoothvlm_hyperparams,standalone_call_delete,results.append(result),pass,34710,34732,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0447,survived,0,7.9312
+software/mars/src/pipeline.py,883,20,883,ExperimentRunner.run_ablation_smoothvlm_hyperparams,standalone_call_delete,all_metrics.append(metrics),pass,35376,35403,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0449,survived,0,7.9333
+software/mars/src/pipeline.py,884,20,886,ExperimentRunner.run_ablation_smoothvlm_hyperparams,standalone_call_delete,"self._save_metrics(
+                        model_key, defense_id, benchmark_name, seed, metrics
+                    )",pass,35424,35542,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0450,survived,0,7.9314
+software/mars/src/pipeline.py,899,11,899,ExperimentRunner.run_reasoning_experiment,condition_negate,seeds is None,not (seeds is None),35886,35899,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0452,killed,1,7.9807
+software/mars/src/pipeline.py,907,15,907,ExperimentRunner.run_reasoning_experiment,comparison_invert,"k not in {""data_root"", ""allow_synthetic""}","(k) in ({""data_root"", ""allow_synthetic""})",36094,36135,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0453,killed,1,8.0294
+software/mars/src/pipeline.py,912,15,912,ExperimentRunner.run_reasoning_experiment,comparison_invert,defense_id not in PUBLIC_UNSUPPORTED_DEFENSE_IDS,(defense_id) in (PUBLIC_UNSUPPORTED_DEFENSE_IDS),36247,36295,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0454,killed,1,7.9932
+software/mars/src/pipeline.py,929,24,929,ExperimentRunner.run_reasoning_experiment,standalone_call_delete,results.append(result),pass,36966,36988,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0456,survived,0,7.8806
+software/mars/src/pipeline.py,943,20,945,ExperimentRunner.run_reasoning_experiment,standalone_call_delete,"self._save_metrics(
+                        model_key, reasoning_id, benchmark_name, seed, metrics
+                    )",pass,37581,37701,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0459,killed,1,7.9775
+software/mars/src/pipeline.py,964,12,964,ExperimentRunner._save_aggregated,standalone_call_delete,aggregated.append(agg),pass,38406,38428,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0461,killed,1,8.0325
+software/mars/src/pipeline.py,968,12,968,ExperimentRunner._save_aggregated,standalone_call_delete,"json.dump(aggregated, f, indent=2)",pass,38545,38579,9d1c503138b866c0e601355c17506773f03d764053af00dce0455e60faad7783,M0462,killed,1,8.0298
+software/mars/src/policy_tables.py,23,7,23,_distribution,condition_negate,"not isinstance(values, Mapping) or set(values) != keys","not (not isinstance(values, Mapping) or set(values) != keys)",1014,1068,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0465,killed,1,6.6772
+software/mars/src/policy_tables.py,23,42,23,_distribution,comparison_invert,set(values) != keys,(set(values)) == (keys),1049,1068,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0466,killed,1,6.627
+software/mars/src/policy_tables.py,26,12,26,_distribution,comparison_invert,value < 0,(value) >= (0),1234,1243,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0468,killed,1,6.628
+software/mars/src/policy_tables.py,26,25,26,_distribution,comparison_invert,value > 1,(value) <= (1),1247,1256,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0470,killed,1,6.6271
+software/mars/src/policy_tables.py,27,73,27,_distribution,numeric_plus_one,0,1,1360,1361,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0473,killed,1,8.0334
+software/mars/src/policy_tables.py,27,84,27,_distribution,numeric_plus_one,1e-12,1.000000000001,1371,1376,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0474,killed,1,8.0323
+software/mars/src/policy_tables.py,33,62,33,_effects_and_priors,comparison_invert,set(effects) <= INPUT_TYPES,(set(effects)) > (INPUT_TYPES),1578,1605,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0476,killed,1,7.3298
+software/mars/src/policy_tables.py,39,51,39,_effects_and_priors,comparison_invert,name in first,(name) not in (first),1975,1988,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0480,killed,1,7.2795
+software/mars/src/policy_tables.py,43,11,43,_effects_and_priors,condition_negate,"not isinstance(row, Mapping) or set(row) != set(routes)","not (not isinstance(row, Mapping) or set(row) != set(routes))",2075,2130,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0481,killed,1,7.3805
+software/mars/src/policy_tables.py,54,7,54,_joint,condition_negate,"not isinstance(first, Mapping) or not first or not set(first) <= INPUT_TYPES","not (not isinstance(first, Mapping) or not first or not set(first) <= INPUT_TYPES)",2682,2758,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0485,killed,1,7.3789
+software/mars/src/policy_tables.py,54,58,54,_joint,comparison_invert,set(first) <= INPUT_TYPES,(set(first)) > (INPUT_TYPES),2733,2758,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0486,killed,1,7.3277
+software/mars/src/policy_tables.py,65,8,66,_table,condition_negate,"not isinstance(table, Mapping) or set(table) != set(predictions)
+            or any(not isinstance(name, str) or name not in routes for name in table.values())","not (not isinstance(table, Mapping) or set(table) != set(predictions)
+            or any(not isinstance(name, str) or name not in routes for name in table.values()))",3225,3384,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0487,killed,1,6.6789
+software/mars/src/policy_tables.py,65,42,65,_table,comparison_invert,set(table) != set(predictions),(set(table)) == (set(predictions)),3259,3289,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0488,killed,1,6.628
+software/mars/src/policy_tables.py,66,48,66,_table,comparison_invert,name not in routes,(name) in (routes),3338,3356,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0489,killed,1,6.6279
+software/mars/src/policy_tables.py,100,22,100,build_routing_table,comparison_invert,mass > 0,(mass) <= (0),5063,5071,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0490,killed,1,7.2787
+software/mars/src/policy_tables.py,100,22,100,build_routing_table,condition_negate,mass > 0,not (mass > 0),5063,5071,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0491,killed,1,7.2796
+software/mars/src/policy_tables.py,119,4,119,expected_policy_value,standalone_call_delete,"_table(table, predictions, routes)",pass,5861,5895,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0493,killed,1,8.0802
+software/mars/src/policy_tables.py,164,7,164,worst_case_value,condition_negate,"not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES","not (not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES)",8009,8085,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0494,killed,1,8.0323
+software/mars/src/policy_tables.py,164,58,164,worst_case_value,comparison_invert,set(table) <= INPUT_TYPES,(set(table)) > (INPUT_TYPES),8060,8085,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0495,killed,1,8.0308
+software/mars/src/policy_tables.py,166,4,166,worst_case_value,standalone_call_delete,"_table(table, table, routes)",pass,8170,8198,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0496,survived,0,7.8807
+software/mars/src/policy_tables.py,174,52,174,worst_case_value,comparison_invert,pred not in table,(pred) in (table),8615,8632,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0500,killed,1,8.0317
+software/mars/src/policy_tables.py,181,7,181,_sequence,condition_negate,"not isinstance(values, Sequence) or isinstance(values, (str, bytes))","not (not isinstance(values, Sequence) or isinstance(values, (str, bytes)))",8948,9016,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0501,killed,1,7.4801
+software/mars/src/policy_tables.py,187,7,187,_row_weights,condition_negate,not length,not (not length),9144,9154,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0502,killed,1,7.2808
+software/mars/src/policy_tables.py,189,28,189,_row_weights,comparison_invert,weights is None,(weights) is not (None),9241,9256,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0504,killed,1,7.2795
+software/mars/src/policy_tables.py,190,7,190,_row_weights,condition_negate,len(raw) != length,not (len(raw) != length),9299,9317,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0507,killed,1,7.2798
+software/mars/src/policy_tables.py,197,11,197,_row_weights,comparison_invert,value < 0,(value) >= (0),9609,9618,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0509,killed,1,7.3298
+software/mars/src/policy_tables.py,197,51,197,_row_weights,numeric_plus_one,0,1,9649,9650,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0512,killed,1,8.0823
+software/mars/src/policy_tables.py,206,8,207,_row_outcomes,condition_negate,"not isinstance(first, Mapping) or not first
+            or not set(first) <= set(ROUTE_ORDER)","not (not isinstance(first, Mapping) or not first
+            or not set(first) <= set(ROUTE_ORDER))",9970,10063,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0514,killed,1,7.3311
+software/mars/src/policy_tables.py,214,8,214,_row_outcomes,standalone_call_delete,"values.append({name: finite_number(row[name], ""row outcome"") for name in routes})",pass,10410,10491,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0519,killed,1,7.3303
+software/mars/src/policy_tables.py,220,7,221,_row_labels,condition_negate,"len(labels) != length or any(not isinstance(label, str) or label not in INPUT_TYPES
+                                    for label in labels)","not (len(labels) != length or any(not isinstance(label, str) or label not in INPUT_TYPES
+                                    for label in labels))",10621,10761,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0521,killed,1,7.3285
+software/mars/src/policy_tables.py,220,66,220,_row_labels,comparison_invert,label not in INPUT_TYPES,(label) in (INPUT_TYPES),10680,10704,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0522,killed,1,7.2807
+software/mars/src/policy_tables.py,227,7,227,_prediction_types,comparison_invert,prediction_types is None,(prediction_types) is not (None),10929,10953,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0523,killed,1,7.2287
+software/mars/src/policy_tables.py,230,8,233,_prediction_types,condition_negate,"not labels
+            or any(not isinstance(label, str) or label not in INPUT_TYPES for label in labels)
+            or len(set(labels)) != len(labels)
+            or not set(predictions) <= set(labels)","not (not labels
+            or any(not isinstance(label, str) or label not in INPUT_TYPES for label in labels)
+            or len(set(labels)) != len(labels)
+            or not set(predictions) <= set(labels))",11064,11267,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0525,killed,1,7.3284
+software/mars/src/policy_tables.py,233,19,233,_prediction_types,comparison_invert,set(predictions) <= set(labels),(set(predictions)) > (set(labels)),11236,11267,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0528,killed,1,7.2787
+software/mars/src/policy_tables.py,262,63,262,build_routing_table_rows,comparison_invert,label == pred,(label) != (pred),12742,12755,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0529,killed,1,8.0279
+software/mars/src/policy_tables.py,262,93,262,build_routing_table_rows,numeric_plus_one,0,1,12772,12773,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0531,killed,1,7.9797
+software/mars/src/policy_tables.py,263,11,263,build_routing_table_rows,condition_negate,not indices,not (not indices),12786,12797,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0532,killed,1,8.0801
+software/mars/src/policy_tables.py,275,58,275,row_policy_value,comparison_invert,set(table) <= INPUT_TYPES,(set(table)) > (INPUT_TYPES),13349,13374,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0534,killed,1,8.0802
+software/mars/src/policy_tables.py,277,4,277,row_policy_value,standalone_call_delete,"_table(table, table, routes)",pass,13459,13487,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0535,survived,0,7.8794
+software/mars/src/policy_tables.py,278,7,278,row_policy_value,condition_negate,not set(predictions) <= set(table),not (not set(predictions) <= set(table)),13495,13529,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0536,killed,1,8.1304
+software/mars/src/policy_tables.py,278,11,278,row_policy_value,comparison_invert,set(predictions) <= set(table),(set(predictions)) > (set(table)),13499,13529,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0537,killed,1,8.0854
+software/mars/src/policy_tables.py,292,7,292,row_worst_case_value,condition_negate,"not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES","not (not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES)",14222,14298,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0538,killed,1,8.0291
+software/mars/src/policy_tables.py,296,7,296,row_worst_case_value,comparison_invert,len(reachable) != len(values),(len(reachable)) == (len(values)),14493,14522,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0541,killed,1,7.9806
+software/mars/src/policy_tables.py,300,12,301,row_worst_case_value,condition_negate,"not isinstance(cells, (list, tuple, set, frozenset)) or not cells
+                or any(not isinstance(label, str) or label not in table for label in cells)","not (not isinstance(cells, (list, tuple, set, frozenset)) or not cells
+                or any(not isinstance(label, str) or label not in table for label in cells))",14669,14826,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0543,killed,1,7.9799
+software/mars/src/policy_tables.py,301,53,301,row_worst_case_value,comparison_invert,label not in table,(label) in (table),14788,14806,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0544,killed,1,8.0302
+software/mars/src/policy_tables.py,331,61,331,estimate_confusion,comparison_invert,true == label,(true) != (label),16471,16484,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0548,killed,1,8.0301
+software/mars/src/policy_tables.py,333,19,333,estimate_confusion,numeric_plus_one,0,1,16558,16559,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0551,killed,1,7.1783
+software/mars/src/policy_tables.py,351,7,351,estimate_regret_matrix,condition_negate,"not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES","not (not isinstance(table, Mapping) or not table or not set(table) <= INPUT_TYPES)",17475,17551,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0553,killed,1,7.1778
+software/mars/src/policy_tables.py,356,61,356,estimate_regret_matrix,comparison_invert,true == label,(true) != (label),17784,17797,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0556,killed,1,7.578
+software/mars/src/policy_tables.py,358,11,358,estimate_regret_matrix,comparison_invert,mass <= 0,(mass) > (0),17863,17872,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0557,killed,1,7.1816
+software/mars/src/policy_tables.py,358,11,358,estimate_regret_matrix,condition_negate,mass <= 0,not (mass <= 0),17863,17872,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0558,killed,1,7.2292
+software/mars/src/policy_tables.py,358,19,358,estimate_regret_matrix,numeric_plus_one,0,1,17871,17872,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0559,killed,1,7.1772
+software/mars/src/policy_tables.py,369,8,370,regret_score,condition_negate,"not isinstance(confusion, Mapping) or not confusion
+            or not isinstance(regret, Mapping) or set(confusion) != set(regret)","not (not isinstance(confusion, Mapping) or not confusion
+            or not isinstance(regret, Mapping) or set(confusion) != set(regret))",18430,18561,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0560,killed,1,7.228
+software/mars/src/policy_tables.py,381,11,381,regret_score,condition_negate,"not isinstance(regret[label], Mapping) or set(regret[label]) != cells","not (not isinstance(regret[label], Mapping) or set(regret[label]) != cells)",19109,19178,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0566,killed,1,7.2311
+software/mars/src/policy_tables.py,385,15,385,regret_score,comparison_invert,value < 0,(value) >= (0),19366,19375,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0568,killed,1,7.2314
+software/mars/src/policy_tables.py,385,15,385,regret_score,condition_negate,value < 0,not (value < 0),19366,19375,e42422594ccb5577ac2de9a3e2294e8d8fd096c32ca47c43bf99a2dcb6eac48a,M0569,killed,1,7.2305
+software/mars/src/route_selection.py,11,3,11,,condition_negate,__package__,not (__package__),300,311,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0572,killed,1,8.1827
+software/mars/src/route_selection.py,18,4,18,,standalone_call_delete,_spec.loader.exec_module(_errors),pass,647,680,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0573,killed,1,8.0319
+software/mars/src/route_selection.py,35,25,35,,condition_negate,"name == ""none""","not (name == ""none"")",1255,1269,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0575,killed,1,7.6794
+software/mars/src/route_selection.py,45,8,46,finite_number,condition_negate,"isinstance(value, bool) or not isinstance(value, Real)
+            or not math.isfinite(value)","not (isinstance(value, bool) or not isinstance(value, Real)
+            or not math.isfinite(value))",1508,1602,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0576,killed,1,6.9807
+software/mars/src/route_selection.py,53,42,53,route_covers,comparison_invert,required not in ROUTE_ADAPTERS,(required) in (ROUTE_ADAPTERS),1866,1896,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0579,killed,1,7.832
+software/mars/src/route_selection.py,64,7,64,measured_costs,condition_negate,any(name not in ROUTE_TO_DEFENSE_ID for name in latency_costs),not (any(name not in ROUTE_TO_DEFENSE_ID for name in latency_costs)),2356,2418,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0582,killed,1,6.8781
+software/mars/src/route_selection.py,64,11,64,measured_costs,comparison_invert,name not in ROUTE_TO_DEFENSE_ID,(name) in (ROUTE_TO_DEFENSE_ID),2360,2391,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0583,killed,1,6.9289
+software/mars/src/route_selection.py,67,7,67,measured_costs,condition_negate,missing,not (missing),2571,2578,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0584,killed,1,6.9296
+software/mars/src/route_selection.py,74,11,74,measured_costs,comparison_invert,value < 0,(value) >= (0),2896,2905,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0586,killed,1,6.9292
+software/mars/src/route_selection.py,84,7,84,feasible_routes,condition_negate,not candidates or any(name not in ROUTE_TO_DEFENSE_ID for name in candidates),not (not candidates or any(name not in ROUTE_TO_DEFENSE_ID for name in candidates)),3280,3357,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0588,killed,1,7.1303
+software/mars/src/route_selection.py,84,29,84,feasible_routes,comparison_invert,name not in ROUTE_TO_DEFENSE_ID,(name) in (ROUTE_TO_DEFENSE_ID),3302,3333,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0589,killed,1,7.1311
+software/mars/src/route_selection.py,86,7,86,feasible_routes,comparison_invert,latency_budget is not None,(latency_budget) is (None),3455,3481,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0590,killed,1,6.6797
+software/mars/src/route_selection.py,86,7,86,feasible_routes,condition_negate,latency_budget is not None,not (latency_budget is not None),3455,3481,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0591,killed,1,6.6795
+software/mars/src/route_selection.py,91,28,91,feasible_routes,numeric_plus_one,0,1,3691,3692,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0594,killed,1,6.4293
+software/mars/src/route_selection.py,93,11,93,feasible_routes,condition_negate,latency_costs is None,not (latency_costs is None),3780,3801,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0596,killed,1,6.9796
+software/mars/src/route_selection.py,95,20,95,feasible_routes,comparison_invert,latency_costs is None,(latency_costs) is not (None),3920,3941,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0597,killed,1,7.1812
+software/mars/src/route_selection.py,97,24,97,feasible_routes,comparison_invert,latency_budget is None,(latency_budget) is not (None),4062,4084,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0599,killed,1,6.6307
+software/mars/src/route_selection.py,97,50,97,feasible_routes,comparison_invert,costs[name] <= latency_budget,(costs[name]) > (latency_budget),4088,4117,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0600,killed,1,6.6797
+software/mars/src/route_selection.py,113,7,113,select_covering_route,condition_negate,required not in ROUTE_TO_DEFENSE_ID,not (required not in ROUTE_TO_DEFENSE_ID),4698,4733,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0603,killed,1,7.9328
+software/mars/src/route_selection.py,115,7,115,select_covering_route,comparison_invert,latency_costs is None,(latency_costs) is not (None),4805,4826,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0604,killed,1,7.48
+software/mars/src/route_selection.py,118,20,118,select_covering_route,comparison_invert,latency_costs is None,(latency_costs) is not (None),4984,5005,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0607,killed,1,7.7826
+software/mars/src/route_selection.py,118,20,118,select_covering_route,condition_negate,latency_costs is None,not (latency_costs is None),4984,5005,2b7a03bdea8ec8c61949bb843cf8d8bc770e48bbef4b59231e9be96822982834,M0608,killed,1,7.8804
+software/mars/src/routing.py,72,22,72,,numeric_plus_one,0.08,1.08,2547,2551,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0612,killed,1,7.9803
+software/mars/src/routing.py,74,20,74,,numeric_plus_one,1.5,2.5,2680,2683,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0614,killed,1,7.7831
+software/mars/src/routing.py,75,26,75,,numeric_plus_one,500.0,501.0,2748,2753,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0615,survived,0,7.883
+software/mars/src/routing.py,78,26,78,,numeric_plus_one,30,31,2953,2955,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0618,killed,1,7.9795
+software/mars/src/routing.py,89,7,89,normalize_image,condition_negate,"isinstance(image, Image.Image)","not (isinstance(image, Image.Image))",3383,3413,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0620,killed,1,7.982
+software/mars/src/routing.py,90,11,90,normalize_image,comparison_invert,"image.mode not in (""L"", ""RGB"", ""RGBA"")","(image.mode) in ((""L"", ""RGB"", ""RGBA""))",3426,3464,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0621,killed,1,7.9304
+software/mars/src/routing.py,90,11,90,normalize_image,condition_negate,"image.mode not in (""L"", ""RGB"", ""RGBA"")","not (image.mode not in (""L"", ""RGB"", ""RGBA""))",3426,3464,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0622,killed,1,7.9814
+software/mars/src/routing.py,93,9,93,normalize_image,condition_negate,"isinstance(image, np.ndarray) and image.ndim in (2, 3)","not (isinstance(image, np.ndarray) and image.ndim in (2, 3))",3585,3639,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0623,killed,1,7.9301
+software/mars/src/routing.py,93,43,93,normalize_image,comparison_invert,"image.ndim in (2, 3)","(image.ndim) not in ((2, 3))",3619,3639,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0624,killed,1,7.8804
+software/mars/src/routing.py,94,12,94,normalize_image,comparison_invert,image.dtype != np.uint8,(image.dtype) == (np.uint8),3653,3676,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0627,killed,1,7.9297
+software/mars/src/routing.py,95,20,95,normalize_image,comparison_invert,image.ndim == 3,(image.ndim) != (3),3697,3712,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0629,killed,1,7.8308
+software/mars/src/routing.py,95,34,95,normalize_image,numeric_plus_one,3,4,3711,3712,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0630,survived,0,7.8307
+software/mars/src/routing.py,95,40,95,normalize_image,comparison_invert,"image.shape[2] not in (3, 4)","(image.shape[2]) in ((3, 4))",3717,3745,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0631,killed,1,7.982
+software/mars/src/routing.py,95,52,95,normalize_image,numeric_plus_one,2,3,3729,3730,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0632,killed,1,8.0289
+software/mars/src/routing.py,95,66,95,normalize_image,numeric_plus_one,4,5,3743,3744,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0634,killed,1,7.9825
+software/mars/src/routing.py,97,40,97,normalize_image,numeric_plus_one,0.2989,1.2989,3878,3884,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0636,killed,1,7.9807
+software/mars/src/routing.py,97,56,97,normalize_image,numeric_plus_one,0.1140,1.114,3894,3900,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0638,killed,1,7.9847
+software/mars/src/routing.py,98,19,98,normalize_image,condition_negate,image.ndim == 3,not (image.ndim == 3),3939,3954,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0640,killed,1,7.8803
+software/mars/src/routing.py,98,33,98,normalize_image,numeric_plus_one,3,4,3953,3954,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0641,killed,1,8.1864
+software/mars/src/routing.py,101,7,101,normalize_image,comparison_invert,min(gray.shape) < 2,(min(gray.shape)) >= (2),4043,4062,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0642,killed,1,7.7808
+software/mars/src/routing.py,101,25,101,normalize_image,numeric_plus_one,2,3,4061,4062,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0644,killed,1,8.0317
+software/mars/src/routing.py,106,54,106,compute_edge_ratio,numeric_plus_one,30,31,4210,4212,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0645,killed,1,8.2169
+software/mars/src/routing.py,118,7,118,compute_edge_ratio,comparison_invert,h < 2,(h) >= (2),4599,4604,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0646,killed,1,8.0809
+software/mars/src/routing.py,118,16,118,compute_edge_ratio,comparison_invert,w < 2,(w) >= (2),4608,4613,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0649,killed,1,8.0249
+software/mars/src/routing.py,119,15,119,compute_edge_ratio,numeric_plus_one,0.0,1.0,4630,4633,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0651,survived,0,7.9292
+software/mars/src/routing.py,122,24,122,compute_edge_ratio,numeric_plus_one,1,2,4708,4709,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0652,killed,1,7.9323
+software/mars/src/routing.py,124,21,124,compute_edge_ratio,numeric_plus_one,1,2,4830,4831,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0654,killed,1,7.9047
+software/mars/src/routing.py,124,54,124,compute_edge_ratio,numeric_plus_one,1,2,4863,4864,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0655,killed,1,8.0299
+software/mars/src/routing.py,126,31,126,compute_edge_ratio,comparison_invert,gx > tau_g,(gx) <= (tau_g),4919,4929,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0656,killed,1,8.1307
+software/mars/src/routing.py,127,31,127,compute_edge_ratio,comparison_invert,gy > tau_g,(gy) <= (tau_g),4972,4982,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0657,killed,1,8.0319
+software/mars/src/routing.py,133,40,133,compute_block_variance_cv,numeric_plus_one,16,17,5105,5107,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0659,killed,1,7.8284
+software/mars/src/routing.py,144,7,144,compute_block_variance_cv,comparison_invert,type(block_size) is not int,(type(block_size)) is (int),5448,5475,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0660,killed,1,7.7808
+software/mars/src/routing.py,144,7,144,compute_block_variance_cv,condition_negate,type(block_size) is not int or block_size <= 0,not (type(block_size) is not int or block_size <= 0),5448,5494,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0661,killed,1,7.7818
+software/mars/src/routing.py,144,38,144,compute_block_variance_cv,comparison_invert,block_size <= 0,(block_size) > (0),5479,5494,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0662,killed,1,7.7798
+software/mars/src/routing.py,150,7,150,compute_block_variance_cv,comparison_invert,bh == 0,(bh) != (0),5642,5649,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0664,killed,1,7.7804
+software/mars/src/routing.py,151,20,151,compute_block_variance_cv,numeric_plus_one,0.0,1.0,5682,5685,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0670,killed,1,7.9815
+software/mars/src/routing.py,159,34,159,compute_block_variance_cv,numeric_plus_one,1,2,5991,5992,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0671,killed,1,7.832
+software/mars/src/routing.py,159,37,159,compute_block_variance_cv,numeric_plus_one,3,4,5994,5995,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0672,killed,1,7.88
+software/mars/src/routing.py,182,18,182,compute_entropy,comparison_invert,probs > 0,(probs) <= (0),6510,6519,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0677,killed,1,7.9309
+software/mars/src/routing.py,182,26,182,compute_entropy,numeric_plus_one,0,1,6518,6519,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0678,killed,1,7.9804
+software/mars/src/routing.py,206,7,206,classify_attack_type,comparison_invert,thresholds is not None,(thresholds) is (None),7260,7282,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0679,killed,1,7.8811
+software/mars/src/routing.py,206,7,207,classify_attack_type,condition_negate,"thresholds is not None and (not isinstance(thresholds, Mapping)
+                                  or set(thresholds) - set(DEFAULT_THRESHOLDS))","not (thresholds is not None and (not isinstance(thresholds, Mapping)
+                                  or set(thresholds) - set(DEFAULT_THRESHOLDS)))",7260,7403,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0680,killed,1,7.8296
+software/mars/src/routing.py,210,7,210,classify_attack_type,comparison_invert,"type(t[""block_size""]) is not int","(type(t[""block_size""])) is (int)",7535,7567,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0681,killed,1,7.8412
+software/mars/src/routing.py,210,7,210,classify_attack_type,condition_negate,"type(t[""block_size""]) is not int or t[""block_size""] <= 0","not (type(t[""block_size""]) is not int or t[""block_size""] <= 0)",7535,7591,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0682,killed,1,7.8804
+software/mars/src/routing.py,210,43,210,classify_attack_type,comparison_invert,"t[""block_size""] <= 0","(t[""block_size""]) > (0)",7571,7591,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0683,killed,1,7.7931
+software/mars/src/routing.py,210,62,210,classify_attack_type,numeric_plus_one,0,1,7590,7591,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0684,survived,0,7.8796
+software/mars/src/routing.py,213,11,213,classify_attack_type,comparison_invert,"name != ""block_size""","(name) == (""block_size"")",7712,7732,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0685,killed,1,8.041
+software/mars/src/routing.py,213,11,213,classify_attack_type,condition_negate,"name != ""block_size""","not (name != ""block_size"")",7712,7732,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0686,killed,1,7.9811
+software/mars/src/routing.py,215,16,215,classify_attack_type,standalone_call_delete,"finite_number(value, name)",pass,7767,7793,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0687,killed,1,7.9783
+software/mars/src/routing.py,233,7,233,classify_attack_type,comparison_invert,"min(gray.shape) < t[""block_size""]","(min(gray.shape)) >= (t[""block_size""])",8360,8393,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0688,killed,1,7.829
+software/mars/src/routing.py,233,7,233,classify_attack_type,condition_negate,"min(gray.shape) < t[""block_size""]","not (min(gray.shape) < t[""block_size""])",8360,8393,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0689,killed,1,7.8306
+software/mars/src/routing.py,239,9,239,classify_attack_type,comparison_invert,"cv > t[""cv_threshold""]","(cv) <= (t[""cv_threshold""])",8612,8634,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0693,killed,1,7.8275
+software/mars/src/routing.py,239,9,239,classify_attack_type,condition_negate,"cv > t[""cv_threshold""] and mean_var > t[""mean_var_threshold""]","not (cv > t[""cv_threshold""] and mean_var > t[""mean_var_threshold""])",8612,8673,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0694,killed,1,7.8303
+software/mars/src/routing.py,241,9,241,classify_attack_type,comparison_invert,"edge_ratio < t[""clean_edge_max""]","(edge_ratio) >= (t[""clean_edge_max""])",8726,8758,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0696,killed,1,7.9797
+software/mars/src/routing.py,241,9,241,classify_attack_type,condition_negate,"edge_ratio < t[""clean_edge_max""] and cv < t[""clean_cv_max""]","not (edge_ratio < t[""clean_edge_max""] and cv < t[""clean_cv_max""])",8726,8785,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0697,killed,1,7.9788
+software/mars/src/routing.py,241,46,241,classify_attack_type,comparison_invert,"cv < t[""clean_cv_max""]","(cv) >= (t[""clean_cv_max""])",8763,8785,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0698,killed,1,7.9309
+software/mars/src/routing.py,253,14,253,,numeric_plus_one,0.95,1.95,9172,9176,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0699,killed,1,8.0773
+software/mars/src/routing.py,278,7,278,profile_model,condition_negate,baseline_hr is None,not (baseline_hr is None),10228,10247,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0702,killed,1,8.3316
+software/mars/src/routing.py,279,11,279,profile_model,condition_negate,"not isinstance(model_name, str) or not model_name","not (not isinstance(model_name, str) or not model_name)",10260,10309,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0703,killed,1,7.9788
+software/mars/src/routing.py,281,44,281,profile_model,numeric_plus_one,1,2,10433,10434,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0704,survived,0,7.8803
+software/mars/src/routing.py,281,48,281,profile_model,numeric_plus_one,1,2,10437,10438,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0705,killed,1,8.0789
+software/mars/src/routing.py,297,7,297,profile_model,condition_negate,not 0 <= baseline_hr <= 1,not (not 0 <= baseline_hr <= 1),11097,11122,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0708,killed,1,8.4953
+software/mars/src/routing.py,297,11,297,profile_model,comparison_invert,0 <= baseline_hr <= 1,(0) <= (baseline_hr) > (1),11101,11122,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0709,killed,1,8.5329
+software/mars/src/routing.py,297,11,297,profile_model,numeric_plus_one,0,1,11101,11102,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0711,killed,1,8.3821
+software/mars/src/routing.py,297,31,297,profile_model,numeric_plus_one,1,2,11121,11122,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0712,killed,1,8.0313
+software/mars/src/routing.py,300,7,300,profile_model,comparison_invert,"baseline_hr >= MODEL_TIER_THRESHOLDS[""strong""]","(baseline_hr) < (MODEL_TIER_THRESHOLDS[""strong""])",11199,11245,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0713,killed,1,8.6313
+software/mars/src/routing.py,302,9,302,profile_model,comparison_invert,"baseline_hr < MODEL_TIER_THRESHOLDS[""weak""]","(baseline_hr) >= (MODEL_TIER_THRESHOLDS[""weak""])",11288,11331,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0715,killed,1,8.181
+software/mars/src/routing.py,369,29,369,route,condition_negate,routing_table is None,not (routing_table is None),14025,14046,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0718,killed,1,8.2321
+software/mars/src/routing.py,371,42,371,route,comparison_invert,set(table) != expected,(set(table)) == (expected),14187,14209,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0720,killed,1,9.5092
+software/mars/src/routing.py,372,48,372,route,comparison_invert,name not in ROUTE_TO_DEFENSE_ID,(name) in (ROUTE_TO_DEFENSE_ID),14258,14289,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0721,killed,1,7.9019
+software/mars/src/routing.py,375,7,375,route,comparison_invert,"execution_mode not in (""assigned"", ""covering"")","(execution_mode) in ((""assigned"", ""covering""))",14448,14494,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0722,killed,1,8.2026
+software/mars/src/routing.py,375,7,375,route,condition_negate,"execution_mode not in (""assigned"", ""covering"")","not (execution_mode not in (""assigned"", ""covering""))",14448,14494,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0723,killed,1,8.879
+software/mars/src/routing.py,377,38,377,route,comparison_invert,"execution_mode == ""assigned""","(execution_mode) != (""assigned"")",14614,14642,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0724,killed,1,7.9289
+software/mars/src/routing.py,377,38,377,route,condition_negate,"execution_mode == ""assigned""","not (execution_mode == ""assigned"")",14614,14642,fd7b9d7b91b7beeef491d1aeca5f58c04f6498318fc1069d97e62122efda7073,M0725,killed,1,7.6318

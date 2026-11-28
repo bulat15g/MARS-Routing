@@ -1,0 +1,5 @@
+# Exact CPU dependencies for the 24 new specification cases; Python 3.12.3.
+numpy==2.2.6
+Pillow==12.3.0
+pytest==9.2.0
+PyYAML==6.0.3

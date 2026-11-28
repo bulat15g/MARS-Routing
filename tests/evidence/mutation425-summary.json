@@ -1,0 +1,18 @@
+{
+  "baseline_seconds": 8.837865494191647,
+  "elapsed_seconds": 685.443786278367,
+  "count": 425,
+  "counts": {
+    "killed": 326,
+    "survived": 99
+  },
+  "new_kills_of_previous_survivors": [
+    "M0135",
+    "M0136",
+    "M0208",
+    "M0224"
+  ],
+  "old_kills_surviving_reduced_suite": [],
+  "bias": "post-disclosure repeat, reduced core suite, not fresh holdout",
+  "workers_restored": true
+}

@@ -1,0 +1,60 @@
+# ============================================================
+# MARS — defense composition templates (D0-D7)
+# ============================================================
+# Defense identifiers are consumed by src/defenses.py::build_defense_pipeline.
+# ============================================================
+
+defenses:
+  D0:
+    description: "Baseline (no defense)"
+    components: []
+    public_runtime_supported: true
+  D1:
+    description: "RapGuard only"
+    components: ["rapguard"]
+    public_runtime_supported: true
+  D2:
+    description: "AdaShield only"
+    components: ["adashield"]
+    public_runtime_supported: true
+  D3:
+    description: "SmoothVLM only"
+    components: ["smoothvlm"]
+    public_runtime_supported: false
+    blocked_reason: "SmoothVLM aggregate response is not wired into final generation"
+  D4:
+    description: "RapGuard + AdaShield"
+    components: ["adashield", "rapguard"]
+    public_runtime_supported: true
+  D5:
+    description: "RapGuard + SmoothVLM"
+    components: ["rapguard", "smoothvlm"]
+    public_runtime_supported: false
+    blocked_reason: "SmoothVLM aggregate response is not wired into final generation"
+  D6:
+    description: "AdaShield + SmoothVLM"
+    components: ["adashield", "smoothvlm"]
+    public_runtime_supported: false
+    blocked_reason: "SmoothVLM aggregate response is not wired into final generation"
+  D7:
+    description: "Full combo: SmoothVLM + AdaShield + RapGuard"
+    components: ["smoothvlm", "adashield", "rapguard"]
+    public_runtime_supported: false
+    blocked_reason: "SmoothVLM aggregate response is not wired into final generation"
+
+# Defense-specific hyperparameters. Override per-experiment.
+defense_params:
+  rapguard:
+    max_retries: 2
+  adashield:
+    mode: "static"   # AdaShield-S (deterministic) vs "adaptive"
+  smoothvlm:
+    num_samples: 10
+    mask_prob: 0.3
+    patch_size: 16
+
+# Execution strategy (no path embeds)
+execution:
+  order: "model_first"      # process one model at a time
+  baseline_first: true      # run D0 first (latency baseline)
+  checkpoint_frequency: 1   # checkpoint every sample

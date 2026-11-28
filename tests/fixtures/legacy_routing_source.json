@@ -1,0 +1,21 @@
+{
+  "description": "External historical series router using sequential adapter removal; source is not bundled.",
+  "source_identifier": "mars-routing-legacy-selector-v1",
+  "sha256": "cfa097e941d30159f20ce546ca0f62df5ca3fa7ebf03837a01c38b941ad3444c",
+  "domain": {
+    "binary_cost_profiles": 256,
+    "table_cells": 12,
+    "budgets": [
+      0.0,
+      0.5,
+      1.0
+    ]
+  },
+  "calls": 9216,
+  "feasible_calls": 7488,
+  "feasible_by_budget": [
+    2208,
+    2208,
+    3072
+  ]
+}

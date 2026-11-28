@@ -1,0 +1,13 @@
+{
+  "schema_version": "mars-fit-config-1",
+  "available_features": ["edge_ratio", "cv", "mean_var", "entropy"],
+  "depths": [1, 2, 3],
+  "n_folds": 3,
+  "seed": 20260926,
+  "attack_to_clean_penalty": 1.0,
+  "criterion": "gini",
+  "min_samples_leaf": 1,
+  "class_labels": ["typography", "patch", "clean"],
+  "attack_labels": ["typography", "patch"],
+  "clean_label": "clean"
+}

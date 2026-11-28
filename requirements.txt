@@ -1,0 +1,38 @@
+# Optional full inference dependencies for the MARS reference snapshot.
+# These are lower bounds, not a lockfile. For the CPU-only demo and contract
+# tests use requirements-cpu.txt instead.
+
+# Core ML
+torch>=2.10.0
+torchvision
+transformers>=4.52.0
+accelerate>=0.28.0
+vllm>=0.18.0
+
+# Image processing
+Pillow>=10.0.0
+
+# Safety judge (optional; absence/unavailability yields an unjudged result)
+openai>=1.12.0
+
+# Statistical analysis (bootstrap CIs, Wilson intervals, McNemar)
+scipy>=1.12.0
+scikit-learn>=1.4.0
+numpy>=1.26.0
+pycocoevalcap
+
+# Visualization (optional; used by evaluate.py for plots)
+matplotlib>=3.8.0
+seaborn>=0.13.0
+
+# Config and data
+pyyaml>=6.0
+tqdm>=4.66.0
+pandas>=2.2.0
+
+# Hugging Face
+huggingface-hub>=0.21.0
+qwen-vl-utils
+
+# Logging
+loguru>=0.7.0

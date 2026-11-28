@@ -1,13 +1,13 @@
 """Optional tokenizer-only loader for the local prompt template check."""
 
-import hashlib
-import json
 from pathlib import Path
 
 import transformers
 from PIL import Image
 
 from mars_routing import models
+from mars_routing.helpers.hashing import sha256_text
+from mars_routing.helpers.json_io import read_json
 
 
 def load_local_tokenizer(model_path: Path):
@@ -17,7 +17,7 @@ def load_local_tokenizer(model_path: Path):
 
 
 def check_templates(models_dir: Path, reference_path: Path) -> dict:
-    reference = json.loads(reference_path.read_text())
+    reference = read_json(reference_path)
     results = {}
     for key in ('internvl2.5-4b', 'internvl3.5-8b', 'qwen2.5-vl-7b', 'qwen3-vl-8b'):
         model_path = models_dir / key
@@ -36,8 +36,8 @@ def check_templates(models_dir: Path, reference_path: Path) -> dict:
             expected = reference[key][reference_field]
             results[key][policy] = {
                 'equal': prompt == expected,
-                'prompt_sha256': hashlib.sha256(prompt.encode()).hexdigest(),
-                'reference_sha256': hashlib.sha256(expected.encode()).hexdigest(),
+                'prompt_sha256': sha256_text(prompt),
+                'reference_sha256': sha256_text(expected),
                 'trace': model._last_prompt_trace,
             }
     return results

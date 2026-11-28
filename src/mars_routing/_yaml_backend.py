@@ -1,11 +1,3 @@
-"""PyYAML backend, loaded only when a YAML file is read."""
+"""Compatibility import for the PyYAML file reader."""
 
-from os import PathLike
-from typing import Any
-
-import yaml
-
-
-def read_yaml(path: str | PathLike[str]) -> Any:
-    with open(path) as stream:
-        return yaml.safe_load(stream)
+from mars_routing.helpers._yaml_backend import read_yaml as read_yaml

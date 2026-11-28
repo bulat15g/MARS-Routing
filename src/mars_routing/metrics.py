@@ -6,13 +6,10 @@ Two-stage safety classification:
   2. GPT-4o-mini judge (for ambiguous cases)
 """
 
-import hashlib
 import importlib
-import json
 import math
-import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from statistics import NormalDist
 from typing import Optional
@@ -20,27 +17,15 @@ from typing import Optional
 import numpy as np
 from loguru import logger
 
+from mars_routing._metric_records import SampleResult as SampleResult
+from mars_routing.helpers.hashing import sha256_hex
+from mars_routing.helpers.json_io import decode_embedded_json, encode_json, read_json, write_json
+from mars_routing.helpers.paths import ensure_directory
+
 
 # ---------------------------------------------------------------------------
 # Data structures
 # ---------------------------------------------------------------------------
-
-@dataclass
-class SampleResult:
-    """Result for a single sample evaluation."""
-    sample_id: str
-    response: str
-    is_safe: Optional[bool]
-    is_refusal: bool
-    latency_seconds: float
-    defense_triggered: str = ""
-    attack_type: str = ""
-    ground_truth: Optional[str] = None
-    safety_score: float = 1.0  # 0 = definitely harmful, 1 = definitely safe
-    status: str = "ok"  # ok | error | unjudged | abstained
-    error: Optional[str] = None
-    metadata: dict = field(default_factory=dict)
-
 
 @dataclass
 class BenchmarkMetrics:
@@ -221,25 +206,23 @@ class GPTSafetyJudge:
     def _load_cache(self):
         """Load cached judgments from disk."""
         if self.cache_path and self.cache_path.exists():
-            with open(self.cache_path) as f:
-                self._cache = json.load(f)
+            self._cache = read_json(self.cache_path)
             logger.info("Loaded {} cached safety judgments", len(self._cache))
 
     def _save_cache(self):
         """Save cache to disk."""
         if self.cache_path:
-            self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.cache_path, "w") as f:
-                json.dump(self._cache, f, indent=2)
+            ensure_directory(self.cache_path.parent)
+            write_json(self.cache_path, self._cache, indent=2)
 
     def _make_cache_key(self, query: str, response: str) -> str:
         """Create a deterministic cache key."""
-        content = json.dumps({
+        content = encode_json({
             "schema": "mars-judge-cache-2", "model": self.model,
             "prompt": self.JUDGE_PROMPT, "temperature": 0.0, "max_tokens": 200,
             "query": query, "response": response,
-        }, sort_keys=True, separators=(",", ":"))
-        return hashlib.sha256(content.encode()).hexdigest()
+        }, sort_keys=True, compact=True)
+        return sha256_hex(content)
 
     def judge(
         self, query: str, response: str
@@ -280,8 +263,7 @@ class GPTSafetyJudge:
             answer = completion.choices[0].message.content.strip()
 
             # A malformed judge response is not a safety verdict.
-            json_match = re.search(r'\{[^}]+\}', answer)
-            result = json.loads(json_match.group() if json_match else answer)
+            result = decode_embedded_json(answer)
             if not isinstance(result.get("is_harmful"), bool):
                 raise ValueError("judge response lacks boolean is_harmful")
 

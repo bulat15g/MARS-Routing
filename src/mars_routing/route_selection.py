@@ -5,10 +5,9 @@ Coverage concerns adapter membership, not empirical safety or equivalence.
 """
 
 from collections.abc import Mapping
-import math
-from numbers import Real
 
 from mars_routing.errors import InvalidBudgetError, InvalidConfigError, InvalidInputError, InvalidProfileError
+from mars_routing.helpers.validation import finite_number as finite_number
 
 
 ROUTE_TO_DEFENSE_ID = {
@@ -30,16 +29,6 @@ ROUTE_ADAPTERS = {
 
 class RoutingInfeasibleError(ValueError):
     """No admissible route meets the supplied measured budget."""
-
-
-def finite_number(value: float, context: str) -> float:
-    try:
-        if (isinstance(value, bool) or not isinstance(value, Real)
-                or not math.isfinite(value)):
-            raise ValueError(f"{context} must be a finite number")
-        return float(value)
-    except OverflowError as exc:
-        raise ValueError(f"{context} must be a finite representable number") from exc
 
 
 def route_covers(candidate: str, required: str) -> bool:

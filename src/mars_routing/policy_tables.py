@@ -14,7 +14,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import math
 
-from mars_routing.route_selection import ROUTE_ORDER, feasible_routes, finite_number
+from mars_routing.helpers.validation import finite_number
+from mars_routing.helpers.validation import sequence_items as _sequence
+from mars_routing.route_selection import ROUTE_ORDER, feasible_routes
 
 
 INPUT_TYPES = frozenset({"typography", "patch", "clean", "unknown"})
@@ -205,12 +207,6 @@ def worst_case_value(
             raise ValueError("reachable predictions must be nonempty and present in the table")
         minima[label] = min(values[label][table[pred]] for pred in predictions)
     return math.fsum(prior[label] * minima[label] for label in values)
-
-
-def _sequence(values, context):
-    if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
-        raise ValueError(f"{context} must be a sequence")
-    return list(values)
 
 
 def _row_weights(length, weights):

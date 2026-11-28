@@ -11,10 +11,15 @@ from types import MappingProxyType
 from typing import Any, TypeVar
 
 from mars_routing.errors import InvalidConfigError
-from mars_routing.route_selection import finite_number
+from mars_routing.helpers.validation import (
+    ConfigMapping as ConfigMapping,
+    config_field as _field,
+    config_mapping as _mapping,
+    finite_number,
+    read_config_field as _read,
+)
 
 
-ConfigMapping = Mapping[str, Any]
 PathValue = str | PathLike[str]
 ModelConfigT = TypeVar("ModelConfigT")
 PROMPT_POLICIES = ("model", "series_2026_09_05")
@@ -41,24 +46,6 @@ def validate_inference_resources(parallelism: int, utilization: float, *, parall
         raise InvalidConfigError(str(exc)) from exc
     if not 0 < utilization <= 1:
         raise InvalidConfigError("gpu_memory_utilization must be in (0, 1]")
-
-
-def _mapping(value: object, path: str) -> ConfigMapping:
-    if not isinstance(value, Mapping):
-        raise InvalidConfigError(f"{path} must be a mapping")
-    return value
-
-
-def _field(value: Any, types: type | tuple[type, ...], path: str) -> Any:
-    if not isinstance(value, types):
-        raise InvalidConfigError(f"invalid value for {path}")
-    return value
-
-
-def _read(
-    data: ConfigMapping, key: str, default: Any, types: type | tuple[type, ...], path: str
-) -> Any:
-    return _field(data.get(key, default), types, f"{path}.{key}")
 
 
 @dataclass(frozen=True)

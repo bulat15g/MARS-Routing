@@ -1,10 +1,16 @@
 """PyTorch generation for the Hugging Face model adapter."""
 
+from __future__ import annotations
+
 import time
+from typing import TYPE_CHECKING
 
 import torch
 
-from mars_routing.models import GenerationOutput, VLLMModel
+from mars_routing._model_records import GenerationOutput
+
+if TYPE_CHECKING:
+    from mars_routing.models import VLLMModel
 
 
 def generate(

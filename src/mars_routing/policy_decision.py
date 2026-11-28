@@ -10,7 +10,8 @@ from mars_routing.errors import InvalidConfigError
 from mars_routing.policy_tables import (
     INPUT_TYPES, _row_outcomes, _row_labels, build_routing_table_rows, row_policy_value,
 )
-from mars_routing.route_selection import ROUTE_ORDER, feasible_routes, finite_number
+from mars_routing.helpers.validation import finite_number
+from mars_routing.route_selection import ROUTE_ORDER, feasible_routes
 
 
 def _population_weights(populations, weight, multiplicities=None):

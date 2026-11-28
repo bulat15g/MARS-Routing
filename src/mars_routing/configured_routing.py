@@ -6,8 +6,6 @@ carry any complete table of supported factory routes. No runtime training.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import math
 import struct
 from dataclasses import asdict, dataclass
@@ -21,6 +19,9 @@ from mars_routing import routing
 from mars_routing._routing_records import FeatureParams, RoutingTable, RoutingThresholds
 from mars_routing.defenses import build_defense_pipeline
 from mars_routing.errors import InvalidConfigError, InvalidProfileError, PipelinePhaseError
+from mars_routing.helpers.hashing import sha256_hex
+from mars_routing.helpers.json_io import encode_json, read_json
+from mars_routing.helpers.validation import finite_int_or_float, has_exact_keys
 from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 
 FEATURES = ("edge_ratio", "cv", "mean_var", "entropy")
@@ -136,16 +137,15 @@ def _tree_payload(classifier: TreeClassifier, table: RoutingTable,
 
 def canonical_bytes(value: Any) -> bytes:
     try:
-        return json.dumps(
-            value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
-            allow_nan=False,
-        ).encode("utf-8")
+        return encode_json(
+            value, sort_keys=True, compact=True, ensure_ascii=False, allow_nan=False,
+        )
     except (TypeError, ValueError) as exc:
         raise PolicyError("policy contains non-canonical JSON") from exc
 
 
 def content_hash(payload: Mapping[str, Any]) -> str:
-    return hashlib.sha256(canonical_bytes(payload)).hexdigest()
+    return sha256_hex(canonical_bytes(payload))
 
 
 def canonical_route_table() -> dict[str, str]:
@@ -156,16 +156,12 @@ def canonical_route_table() -> dict[str, str]:
 
 
 def _exact_keys(value: Any, keys: set[str], context: str) -> None:
-    if not isinstance(value, dict) or set(value) != keys:
+    if not has_exact_keys(value, keys):
         raise PolicyError(f"{context} has missing or unexpected fields")
 
 
 def _finite_number(value: Any, context: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise PolicyError(f"{context} is not numeric")
-    if not math.isfinite(value):
-        raise PolicyError(f"{context} is not finite")
-    return float(value)
+    return finite_int_or_float(value, context, PolicyError)
 
 
 def valid_feature_params(value: Any) -> bool:
@@ -297,8 +293,7 @@ def make_policy(payload: dict[str, Any]) -> dict[str, Any]:
 
 def load_policy(path: str | Path) -> dict[str, Any]:
     """Load the legacy mutable wire policy."""
-    with Path(path).open(encoding="utf-8") as stream:
-        return validate_policy(json.load(stream))
+    return validate_policy(read_json(path, encoding="utf-8"))
 
 
 def _tree_snapshot(policy: dict[str, Any]) -> TreePolicy:
@@ -328,8 +323,7 @@ def parse_tree_policy(policy: Any) -> TreePolicy:
 
 
 def load_tree_policy(path: str | Path) -> TreePolicy:
-    with Path(path).open(encoding="utf-8") as stream:
-        return parse_tree_policy(json.load(stream))
+    return parse_tree_policy(read_json(path, encoding="utf-8"))
 
 
 def build_tree_policy(classifier: TreeClassifier, table: RoutingTable,

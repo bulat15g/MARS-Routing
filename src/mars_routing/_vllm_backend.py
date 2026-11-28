@@ -1,12 +1,16 @@
 """Optional vLLM model loader."""
 
+from __future__ import annotations
+
 from importlib import import_module
 from sys import modules
+from typing import TYPE_CHECKING
 
 import vllm
 from loguru import logger
 
-from mars_routing.models import ModelConfig
+if TYPE_CHECKING:
+    from mars_routing.models import ModelConfig
 
 
 def load_engine(config: ModelConfig, model_path: str):

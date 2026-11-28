@@ -6,11 +6,11 @@ full record supplies exactly the original train/holdout indices. OOF rows
 are descriptive and are deliberately outside this deployment comparison.
 """
 import argparse
-import csv
 import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from mars_routing.helpers.tabular import read_csv_rows as _read_csv
 from mars_routing.policy_decision import decide_policy
 
 MENU = ('none', 'adashield', 'smoothvlm+adashield+rapguard')
@@ -32,11 +32,6 @@ class DecisionCheck:
         return {'model': self.model, 'weight': self.weight, 'decision': self.decision,
                 'differing_fields': list(self.differing_fields),
                 'csv_differing_fields': list(self.csv_differing_fields)}
-
-
-def _read_csv(path: Path) -> list[dict[str, str]]:
-    with path.open() as stream:
-        return list(csv.DictReader(stream))
 
 
 def main() -> None:

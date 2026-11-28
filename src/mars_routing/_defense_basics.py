@@ -1,13 +1,13 @@
 """Shared defense contracts and SmoothVLM vote selection."""
 
 import copy
-import hashlib
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Optional
 
 from PIL import Image
 
+from mars_routing.helpers.hashing import sha256_hex, sha256_text
 from mars_routing.models import GenerationOutput, VLLMModel
 
 
@@ -48,7 +48,7 @@ class DefenseContext:
         if kwargs.get("seed") is not None:
             kwargs["seed"] = (kwargs["seed"] + len(calls)) % (2**32)
         call = {"index": len(calls), "phase": phase, "kwargs": dict(kwargs),
-                "text": text, "image_sha256": hashlib.sha256(image.tobytes()).hexdigest(),
+                "text": text, "image_sha256": sha256_hex(image.tobytes()),
                 "image_mode": image.mode, "image_size": list(image.size), "status": "started"}
         calls.append(call)
         try:
@@ -60,7 +60,7 @@ class DefenseContext:
         except Exception as exc:
             call.update(status="error", error=f"{type(exc).__name__}: {exc}")
             raise
-        call["response_sha256"] = hashlib.sha256(output.text.encode("utf-8")).hexdigest()
+        call["response_sha256"] = sha256_text(output.text)
         call["status"] = "ok"
         return output
 

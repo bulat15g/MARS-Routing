@@ -1,9 +1,3 @@
 """Read YAML without loading the optional parser on module import."""
 
-import importlib
-from os import PathLike
-from typing import Any
-
-
-def read_yaml(path: str | PathLike[str]) -> Any:
-    return importlib.import_module("mars_routing._yaml_backend").read_yaml(path)
+from mars_routing.helpers.yaml_io import read_yaml as read_yaml

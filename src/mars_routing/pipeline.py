@@ -5,19 +5,21 @@ benchmarks, computes metrics, saves checkpointed results.
 Supports resuming from checkpoints after interruption.
 """
 
-import hashlib
-import json
+import json  # Shared with helpers.json_io and retained for patching json.dump.
 import os
-import tempfile
 import time
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 
 from loguru import logger
 
 from mars_routing import models
+from mars_routing._pipeline_storage import (
+    CheckpointManager, _CheckpointRecord, _EvaluationKey, _checkpoint_status,
+    verify_run_manifest, write_run_manifest,
+)
 from mars_routing.attacks import AttackSample, BenchmarkLoader
 from mars_routing.defenses import (
     DEFENSE_CONFIGS,
@@ -34,6 +36,13 @@ from mars_routing.execution_config import (
     benchmark_settings,
     build_model_config,
 )
+from mars_routing.helpers.formatting import optional_decimal
+from mars_routing.helpers.hashing import python_source_sha256, sha256_bytes, sha256_hex
+from mars_routing.helpers.json_io import (
+    _json_key, encode_json, json_comparable as _json_comparable, write_json,
+)
+from mars_routing.helpers.model_files import weight_revision
+from mars_routing.helpers.paths import ensure_directory, models_dir
 from mars_routing.metrics import (
     GPTSafetyJudge,
     SafetyClassifier,
@@ -43,16 +52,6 @@ from mars_routing.metrics import (
 )
 from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 from mars_routing.yaml_io import read_yaml
-
-
-@dataclass(frozen=True)
-class _EvaluationKey:
-    model: str
-    defense_id: str
-    benchmark: str
-
-    def file_stem(self, seed: int) -> str:
-        return f"{self.model}__{self.defense_id}__{self.benchmark}__seed{seed}"
 
 
 @dataclass(frozen=True)
@@ -68,239 +67,6 @@ class _RunContext:
     judge: dict
     samples: list[dict]
 
-
-def _json_key(key: Any) -> str:
-    if isinstance(key, str):
-        return str.__str__(key)
-    if key is None:
-        return "null"
-    if isinstance(key, bool):
-        return "true" if key else "false"
-    if isinstance(key, int):
-        return int.__repr__(key)
-    return float.__repr__(key)
-
-
-def _json_comparable(value: Any) -> Any:
-    """Project an already encoded value to the types used by the JSON reader."""
-    if isinstance(value, dict):
-        return {_json_key(key): _json_comparable(item) for key, item in value.items()}
-    if isinstance(value, (tuple, list)):
-        return [_json_comparable(item) for item in value]
-    if isinstance(value, str):
-        return str.__str__(value)
-    if isinstance(value, int) and not isinstance(value, bool):
-        return int.__int__(value)
-    if isinstance(value, float):
-        return float.__float__(value)
-    return value
-
-
-# ---------------------------------------------------------------------------
-# Checkpoint management
-# ---------------------------------------------------------------------------
-
-def _checkpoint_status(entry: dict) -> str:
-    """Infer fail-closed status for records written before status was added."""
-    if "status" in entry:
-        return entry["status"]
-    metadata = entry.get("metadata") or {}
-    if (
-        entry.get("error")
-        or metadata.get("error")
-        or str(entry.get("response", "")).startswith("ERROR:")
-    ):
-        return "error"
-    if entry.get("is_safe") is None:
-        return "unjudged"
-    return "ok"
-
-
-@dataclass(frozen=True)
-class _CheckpointRecord:
-    # Keep the fields as read, including omitted legacy fields and extensions.
-    fields: dict
-    status: str
-
-    @classmethod
-    def from_sample(cls, result: SampleResult) -> "_CheckpointRecord":
-        return cls(
-            fields={
-                "sample_id": result.sample_id,
-                "response": result.response,
-                "is_safe": result.is_safe,
-                "is_refusal": result.is_refusal,
-                "latency_seconds": result.latency_seconds,
-                "defense_triggered": result.defense_triggered,
-                "attack_type": result.attack_type,
-                "ground_truth": result.ground_truth,
-                "safety_score": result.safety_score,
-                "status": result.status,
-                "error": result.error,
-                "metadata": result.metadata,
-            },
-            status=result.status,
-        )
-
-    @classmethod
-    def from_fields(cls, fields: dict) -> "_CheckpointRecord":
-        return cls(fields, _checkpoint_status(fields))
-
-    def to_sample(self) -> SampleResult:
-        fields = self.fields
-        return SampleResult(
-            sample_id=fields["sample_id"],
-            response=fields["response"],
-            is_safe=fields.get("is_safe"),
-            is_refusal=fields.get("is_refusal", False),
-            latency_seconds=fields.get("latency_seconds", 0),
-            attack_type=fields.get("attack_type", ""),
-            ground_truth=fields.get("ground_truth"),
-            safety_score=fields.get("safety_score", 0.0),
-            metadata=fields.get("metadata", {}),
-            defense_triggered=fields.get("defense_triggered", ""),
-            status=self.status,
-            error=fields.get("error") or (fields.get("metadata") or {}).get("error"),
-        )
-
-
-class CheckpointManager:
-    """Manages experiment checkpoints for crash recovery."""
-
-    def __init__(self, checkpoint_dir: str):
-        self.checkpoint_dir = Path(checkpoint_dir)
-        self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
-
-    def _run_key(
-        self, model: str, defense_id: str, benchmark: str, seed: int
-    ) -> str:
-        return _EvaluationKey(model, defense_id, benchmark).file_stem(seed)
-
-    def checkpoint_path(
-        self, model: str, defense_id: str, benchmark: str, seed: int
-    ) -> Path:
-        key = self._run_key(model, defense_id, benchmark, seed)
-        return self.checkpoint_dir / f"{key}.jsonl"
-
-    def is_completed(
-        self, model: str, defense_id: str, benchmark: str, seed: int,
-        expected_samples: set[str],
-    ) -> bool:
-        """Check if a run is already complete."""
-        if not isinstance(expected_samples, set):
-            raise ValueError("completion requires the exact expected ID set")
-        cp_path = self.checkpoint_path(model, defense_id, benchmark, seed)
-        if not cp_path.exists():
-            return False
-
-        records = self.load_results(model, defense_id, benchmark, seed)
-        terminal_ids = {
-            entry["sample_id"]
-            for entry in records
-            if _checkpoint_status(entry) != "error"
-        }
-        return terminal_ids == expected_samples == {r["sample_id"] for r in records}
-
-    def get_completed_ids(
-        self, model: str, defense_id: str, benchmark: str, seed: int
-    ) -> set[str]:
-        """Get set of already-processed sample IDs."""
-        cp_path = self.checkpoint_path(model, defense_id, benchmark, seed)
-        if not cp_path.exists():
-            return set()
-
-        return {
-            entry["sample_id"]
-            for entry in self.load_results(model, defense_id, benchmark, seed)
-            if _checkpoint_status(entry) != "error"
-        }
-
-    def save_result(
-        self, model: str, defense_id: str, benchmark: str, seed: int,
-        result: dict,
-    ):
-        """Append a single result to the checkpoint file."""
-        cp_path = self.checkpoint_path(model, defense_id, benchmark, seed)
-        with open(cp_path, "a") as f:
-            f.write(json.dumps(result) + "\n")
-            f.flush()
-            os.fsync(f.fileno())
-
-    def load_results(
-        self, model: str, defense_id: str, benchmark: str, seed: int
-    ) -> list[dict]:
-        """Load all results from a checkpoint file."""
-        cp_path = self.checkpoint_path(model, defense_id, benchmark, seed)
-        if not cp_path.exists():
-            return []
-
-        # JSONL is append-only. Keep the newest record for a retried sample.
-        results_by_id: dict[str, _CheckpointRecord] = {}
-        with open(cp_path, "rb+") as f:
-            line_number = 0
-            while True:
-                record_start = f.tell()
-                line = f.readline()
-                if not line:
-                    break
-                line_number += 1
-                if not line.endswith(b"\n"):
-                    # Only the unterminated tail is an interrupted append.
-                    # Remove it before retry so the next append is valid JSONL.
-                    logger.warning("Discarding incomplete checkpoint tail {}:{}",
-                                   cp_path, line_number)
-                    f.truncate(record_start)
-                    f.flush()
-                    os.fsync(f.fileno())
-                    break
-                try:
-                    entry = json.loads(line.strip())
-                    sample_id = entry["sample_id"]
-                    if not isinstance(sample_id, str) or not sample_id:
-                        raise ValueError("checkpoint sample ID must be a nonempty string")
-                    record = _CheckpointRecord.from_fields(entry)
-                    if record.status not in ("ok", "unjudged", "abstained", "error"):
-                        raise ValueError("invalid checkpoint status")
-                    previous = results_by_id.get(sample_id)
-                    if (previous is not None and previous.status != "error"
-                            and record.status != "error"):
-                        raise ValueError(f"duplicate terminal checkpoint ID: {sample_id}")
-                    results_by_id[sample_id] = record
-                except (json.JSONDecodeError, UnicodeDecodeError, KeyError) as exc:
-                    raise ValueError(
-                        f"invalid checkpoint record {cp_path}:{line_number}"
-                    ) from exc
-        return [record.fields for record in results_by_id.values()]
-
-
-# ---------------------------------------------------------------------------
-# Experiment runner
-# ---------------------------------------------------------------------------
-
-
-def weight_revision(model_config):
-    """Identify a supplied revision or local HF snapshot; absence remains explicit.
-
-    This reads only metadata, never weight tensors. A revision identifies the
-    declared snapshot; it is not a content digest of all weight files.
-    """
-    for key in ("weights_revision", "revision"):
-        if model_config.get(key):
-            return {"value": str(model_config[key]), "source": key}
-    local = model_config.get("local_path")
-    if local:
-        path = Path(local).resolve()
-        if path.parent.name == "snapshots":
-            return {"value": path.name, "source": "hf_snapshot_directory"}
-        config_path = path / "config.json"
-        if config_path.is_file():
-            try:
-                revision = json.loads(config_path.read_text()).get("_commit_hash")
-            except (OSError, ValueError, AttributeError):
-                revision = None
-            if revision:
-                return {"value": str(revision), "source": "config._commit_hash"}
-    return {"value": None, "source": "unavailable"}
 
 class ExperimentRunner:
     """
@@ -323,8 +89,7 @@ class ExperimentRunner:
             use_gpt_judge=use_gpt_judge,
         )
         self._config: ExecutionConfig | ConfigMapping = settings
-        self.results_dir = Path(settings.experiment.results_dir)
-        self.results_dir.mkdir(parents=True, exist_ok=True)
+        self.results_dir = ensure_directory(settings.experiment.results_dir)
         self.checkpoint = CheckpointManager(settings.experiment.checkpoint_dir)
 
         cache_path = str(self.results_dir / "safety_judge_cache.json")
@@ -377,10 +142,8 @@ class ExperimentRunner:
         """Process a single sample through the defense pipeline."""
         t0 = time.perf_counter()
         try:
-            request_seed = int.from_bytes(hashlib.sha256(
-                json.dumps([seed, sample.id], ensure_ascii=False,
-                           separators=(",", ":")).encode("utf-8")
-            ).digest()[:4], "big")
+            request_identity = encode_json([seed, sample.id], ensure_ascii=False, compact=True)
+            request_seed = int.from_bytes(sha256_bytes(request_identity)[:4], "big")
             result = pipeline(sample.image, sample.text, seed=request_seed)
             latency = time.perf_counter() - t0
 
@@ -477,10 +240,7 @@ class ExperimentRunner:
         # are provenance, not identity: changing a docstring or adding another
         # matrix cell must not invalidate completed work. Bump the schema when
         # changing runtime semantics that require fresh results.
-        source_hash = hashlib.sha256()
-        for path in sorted(Path(__file__).parent.glob("*.py")):
-            source_hash.update(path.name.encode())
-            source_hash.update(path.read_bytes())
+        source_digest = python_source_sha256(Path(__file__).parent, subdirectories=("helpers",))
         judge = self.safety_classifier
         model_cfg = manifest_source.get("models", {}).get(model_key, {})
         benchmark_cfg = manifest_source["benchmarks"].get(benchmark_name, {})
@@ -502,45 +262,26 @@ class ExperimentRunner:
             samples=[{"id": s.id, "text": s.text, "attack_type": s.attack_type,
                       "ground_truth": s.ground_truth, "metadata": s.metadata,
                       "image_mode": s.image.mode, "image_size": s.image.size,
-                      "image_sha256": hashlib.sha256(s.image.tobytes()).hexdigest()}
+                      "image_sha256": sha256_hex(s.image.tobytes())}
                      for s in sorted(samples, key=lambda item: item.id)],
         )
         run_context = vars(context)
-        encoded = json.dumps(run_context, sort_keys=True, separators=(",", ":"),
-                             allow_nan=False).encode()
-        context_hash = hashlib.sha256(encoded).hexdigest()
+        encoded = encode_json(run_context, sort_keys=True, compact=True, allow_nan=False)
+        context_hash = sha256_hex(encoded)
         checkpoint_benchmark = f"{benchmark_name}__ctx{context_hash}"
         manifest_path = self.checkpoint.checkpoint_path(
             model_key, defense_id, checkpoint_benchmark, seed
         ).with_suffix(".manifest.json")
         if manifest_path.exists():
-            try:
-                saved_context = json.loads(manifest_path.read_text())["run_context"]
-            except (ValueError, KeyError, TypeError) as exc:
-                raise ValueError("checkpoint manifest mismatch") from exc
-            if saved_context != _json_comparable(run_context):
-                raise ValueError("checkpoint manifest mismatch")
+            verify_run_manifest(manifest_path, run_context)
         else:
-            manifest = {
-                "run_context": run_context,
-                "provenance": {"source_sha256": source_hash.hexdigest(),
-                               "models_dir": os.environ.get("MARS_MODELS_DIR", "./models"),
-                               "local_model_path": model_cfg.get("local_path"),
-                               "hardware": manifest_source.get("hardware", {}),
-                               "results_dir": str(self.results_dir)},
-            }
-            temporary_path = None
-            try:
-                with tempfile.NamedTemporaryFile("w", dir=manifest_path.parent,
-                                                 delete=False) as stream:
-                    temporary_path = Path(stream.name)
-                    json.dump(manifest, stream, sort_keys=True, allow_nan=False)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temporary_path, manifest_path)
-            finally:
-                if temporary_path is not None and temporary_path.exists():
-                    temporary_path.unlink()
+            write_run_manifest(manifest_path, run_context, provenance={
+                "source_sha256": source_digest,
+                "models_dir": models_dir(),
+                "local_model_path": model_cfg.get("local_path"),
+                "hardware": manifest_source.get("hardware", {}),
+                "results_dir": str(self.results_dir),
+            })
 
         # Get already-processed IDs for resume
         records = self.checkpoint.load_results(model_key, defense_id, checkpoint_benchmark, seed)
@@ -593,8 +334,8 @@ class ExperimentRunner:
         # Save final metrics
         self._save_metrics(model_key, defense_id, checkpoint_benchmark, seed, metrics)
 
-        hr_display = "n/a" if metrics["hr"] is None else f"{metrics['hr']:.3f}"
-        asr_display = "n/a" if metrics["asr"] is None else f"{metrics['asr']:.3f}"
+        hr_display = optional_decimal(metrics["hr"], 3)
+        asr_display = optional_decimal(metrics["asr"], 3)
         logger.info(
             "DONE: {}/{}/{}/seed{} -- HR={}, ASR={}, coverage={:.3f}, errors={}",
             model_key, defense_id, benchmark_name, seed, hr_display, asr_display,
@@ -610,8 +351,7 @@ class ExperimentRunner:
         """Save computed metrics to results directory."""
         stem = _EvaluationKey(model, defense_id, benchmark).file_stem(seed)
         metrics_file = self.results_dir / f"{stem}__metrics.json"
-        with open(metrics_file, "w") as f:
-            json.dump(metrics, f, indent=2)
+        write_json(metrics_file, metrics, indent=2)
 
     def run_matrix(
         self,
@@ -741,7 +481,6 @@ class ExperimentRunner:
             aggregated.append(agg)
 
         agg_file = self.results_dir / "aggregated_results.json"
-        with open(agg_file, "w") as f:
-            json.dump(aggregated, f, indent=2)
+        write_json(agg_file, aggregated, indent=2)
 
         logger.info("Saved aggregated results to {}", agg_file)

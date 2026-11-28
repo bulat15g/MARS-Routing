@@ -32,7 +32,12 @@ TESTS = ["test_wave2_contract.py", "test_measured_routing.py", "test_routing_fac
 SELECT = "not pipeline_exhaustive and not all_binary_costs and not integrated_select and not default_faithful"
 ARCHIVE_PACKAGE = Path("software/mars")
 PACKAGE_SOURCE = Path("src/mars_routing")
-RELOCATED_SCOPE_MODULES = {("defenses.py", "DefenseContext"): "_defense_basics.py"}
+RELOCATED_SCOPE_MODULES = {
+    ("defenses.py", "DefenseContext"): "_defense_basics.py",
+    ("pipeline.py", "CheckpointManager"): "_pipeline_storage.py",
+    ("pipeline.py", "_checkpoint_status"): "_pipeline_storage.py",
+    ("route_selection.py", "finite_number"): "helpers/validation.py",
+}
 SCOPES = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
 

@@ -1,7 +1,5 @@
 """Generation backend for the saved-series replay command."""
 
-import hashlib
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -10,6 +8,9 @@ from PIL import Image
 
 from mars_routing import defenses, models, series_policy
 from mars_routing.errors import PipelinePhaseError
+from mars_routing.helpers.hashing import sha256_hex
+from mars_routing.helpers.json_io import render_json, write_jsonl_row
+from mars_routing.helpers.paths import ensure_directory
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,7 @@ def generate(args, records, select_cohort):
     prepared: list[_PreparedSample] = []
     for old, relocated in cohort:
         path = Path(relocated["image_path"])
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest = sha256_hex(path.read_bytes())
         if digest != relocated.get("image_file_sha256"):
             raise ValueError(f"input file hash mismatch: {old['sample_id']}")
         with Image.open(path) as source:
@@ -45,7 +46,7 @@ def generate(args, records, select_cohort):
             raise ValueError("saved response is missing/empty")
         prepared.append(_PreparedSample(old, image, digest, route))
     output = Path(args.output)
-    output.parent.mkdir(parents=True, exist_ok=True)
+    ensure_directory(output.parent)
     # Refuse overwriting prior evidence before model loading.
     with output.open("x", encoding="utf-8") as stream:
         model = models.load_model(args.model, config_override={
@@ -69,7 +70,7 @@ def generate(args, records, select_cohort):
                    "input_identity_basis": "owner_supplied_archival_input_map",
                    "exact_response_match": result.response == old["response"],
                    "metadata": result.metadata}
-            stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+            write_jsonl_row(stream, row, ensure_ascii=False)
             stream.flush()
-    print(json.dumps({"model": args.model, "mode": args.mode, "count": len(prepared),
-                      "output": str(output), "semantic_labels": "pending_same_judge_contract"}))
+    print(render_json({"model": args.model, "mode": args.mode, "count": len(prepared),
+                       "output": str(output), "semantic_labels": "pending_same_judge_contract"}))

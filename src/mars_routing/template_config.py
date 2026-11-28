@@ -1,11 +1,11 @@
 """Read the archived defense template catalogue as configuration data."""
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from os import PathLike
 
 from mars_routing.errors import InvalidConfigError
 from mars_routing.execution_config import DefenseSettings
+from mars_routing.helpers.validation import string_keyed_mapping as _section
 from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 from mars_routing.yaml_io import read_yaml
 
@@ -78,12 +78,6 @@ class DefenseTemplatesConfig:
             parameters=DefenseSettings.from_mapping(data),
             execution=TemplateExecutionSettings.from_mapping(data.get("execution")),
         )
-
-
-def _section(value: object, name: str) -> Mapping[str, object]:
-    if not isinstance(value, Mapping) or any(not isinstance(key, str) for key in value):
-        raise InvalidConfigError(f"{name} must be a mapping with string keys")
-    return value
 
 
 def load_defense_templates(path: str | PathLike[str]) -> DefenseTemplatesConfig:

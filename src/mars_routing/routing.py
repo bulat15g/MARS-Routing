@@ -20,8 +20,9 @@ import numpy as np
 from PIL import Image
 
 from mars_routing._routing_records import AttackType, ModelTier, RoutingTable, RoutingThresholds
+from mars_routing.helpers.validation import finite_number
 from mars_routing.route_selection import (
-    ROUTE_TO_DEFENSE_ID, finite_number, select_assigned_route, select_covering_route,
+    ROUTE_TO_DEFENSE_ID, select_assigned_route, select_covering_route,
     InvalidBudgetError, InvalidConfigError, InvalidInputError, InvalidProfileError,
 )
 

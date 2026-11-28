@@ -8,7 +8,8 @@ from enum import Enum
 from types import MappingProxyType
 
 from mars_routing.errors import InvalidConfigError
-from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID, finite_number
+from mars_routing.helpers.validation import finite_number
+from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 
 
 class AttackType(str, Enum):

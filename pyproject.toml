@@ -31,7 +31,7 @@ Repository = "https://github.com/bulat15g/MARS-Routing"
 mars-routing-demo = "mars_routing.demo:main"
 
 [tool.setuptools]
-packages = ["mars_routing", "mars_routing.configs", "mars_routing.demo"]
+packages = ["mars_routing", "mars_routing.configs", "mars_routing.demo", "mars_routing.helpers"]
 include-package-data = false
 
 [tool.setuptools.package-dir]

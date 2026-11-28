@@ -1,10 +1,15 @@
 """Optional Hugging Face model and processor loader."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import torch
 import transformers
 from loguru import logger
 
-from mars_routing.models import ModelConfig
+if TYPE_CHECKING:
+    from mars_routing.models import ModelConfig
 
 
 def load_model(config: ModelConfig, model_path: str):

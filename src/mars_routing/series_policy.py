@@ -7,11 +7,10 @@ threshold choices and fixed feature parameters retain their original status.
 """
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import InitVar, dataclass, field
+from json import JSONDecodeError
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -23,13 +22,14 @@ from mars_routing._routing_records import RoutingTable, RoutingThresholds
 from mars_routing.configured_routing import ConfiguredRun
 from mars_routing.defenses import build_defense_pipeline
 from mars_routing.errors import InvalidConfigError, InvalidInputError, InvalidProfileError, PipelinePhaseError
+from mars_routing.helpers.hashing import sha256_hex
+from mars_routing.helpers.json_io import encode_json, read_json
+from mars_routing.helpers.paths import bundled_config_path
+from mars_routing.helpers.validation import has_exact_keys
 from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 
 
-_PACKAGE_DIR = Path(__file__).resolve().parent
-DEFAULT_SERIES_POLICY = _PACKAGE_DIR / "configs" / "series_2026_09_05.json"
-if not DEFAULT_SERIES_POLICY.is_file() and _PACKAGE_DIR.parent.name == "src":
-    DEFAULT_SERIES_POLICY = _PACKAGE_DIR.parents[1] / "configs" / DEFAULT_SERIES_POLICY.name
+DEFAULT_SERIES_POLICY = bundled_config_path(__file__, "series_2026_09_05.json")
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,19 +63,20 @@ def validate_series_policy(policy: Any) -> dict[str, Any]:
     if not isinstance(policy, dict) or policy.get("schema_version") != 3:
         raise InvalidConfigError("expected a series schema-3 threshold policy")
     try:
-        encoded = json.dumps({k: v for k, v in policy.items()
-                              if k not in ("created_utc", "policy_sha256")},
-                             sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
+        encoded = encode_json(
+            {k: v for k, v in policy.items() if k not in ("created_utc", "policy_sha256")},
+            sort_keys=True, ensure_ascii=False, allow_nan=False,
+        )
     except (TypeError, ValueError) as exc:
         raise InvalidConfigError("invalid series JSON") from exc
-    if hashlib.sha256(encoded).hexdigest() != policy.get("policy_sha256"):
+    if sha256_hex(encoded) != policy.get("policy_sha256"):
         raise InvalidConfigError("series policy hash mismatch")
     thresholds = policy.get("thresholds")
-    if not isinstance(thresholds, dict) or set(thresholds) != set(routing.DEFAULT_THRESHOLDS):
+    if not has_exact_keys(thresholds, set(routing.DEFAULT_THRESHOLDS)):
         raise InvalidConfigError("series policy requires all eight thresholds")
     table = policy.get("routing_table")
     cells = {f"{attack.value}|{tier.value}" for attack in routing.AttackType for tier in routing.ModelTier}
-    if (not isinstance(table, dict) or set(table) != cells
+    if (not has_exact_keys(table, cells)
             or any(not isinstance(name, str) or name not in ROUTE_TO_DEFENSE_ID
                    for name in table.values())):
         raise InvalidConfigError("series policy requires a complete supported routing table")
@@ -84,9 +85,8 @@ def validate_series_policy(policy: Any) -> dict[str, Any]:
 
 def _read_series_document(path: str | Path) -> Any:
     try:
-        with Path(path).open(encoding="utf-8") as stream:
-            return json.load(stream)
-    except (OSError, json.JSONDecodeError) as exc:
+        return read_json(path, encoding="utf-8")
+    except (OSError, JSONDecodeError) as exc:
         raise InvalidConfigError("cannot load series configuration") from exc
 
 

@@ -7,9 +7,7 @@ estimate adapter effects or tune the routing table.
 
 from __future__ import annotations
 
-import hashlib
 import itertools
-import json
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
@@ -26,6 +24,9 @@ from mars_routing.configured_routing import (
     TreePolicy, TreeSearch, TreeSplit, build_tree_policy, canonical_bytes,
     canonical_route_table, valid_feature_params,
 )
+from mars_routing.helpers.hashing import is_sha256_hex as _valid_hash, sha256_hex
+from mars_routing.helpers.json_io import open_jsonl, read_json
+from mars_routing.helpers.validation import has_exact_keys, is_int_or_float
 from mars_routing.policy_tables import estimate_confusion, estimate_regret_matrix, regret_score
 from mars_routing.route_selection import ROUTE_ORDER
 
@@ -116,7 +117,7 @@ def validate_config(config: Any) -> dict[str, Any]:
         "attack_to_clean_penalty", "criterion", "min_samples_leaf",
         "class_labels", "attack_labels", "clean_label",
     }
-    if not isinstance(config, dict) or set(config) != required:
+    if not has_exact_keys(config, required):
         raise PolicyError("fit config has missing or unexpected fields")
     if config["schema_version"] != CONFIG_SCHEMA:
         raise PolicyError("unsupported fit config")
@@ -152,24 +153,19 @@ def parse_fit_config(config: Any) -> FitConfig:
 
 
 def load_fit_config(path: str | Path) -> FitConfig:
-    with Path(path).open(encoding="utf-8") as stream:
-        return parse_fit_config(json.load(stream))
-
-
-def _valid_hash(value: Any) -> bool:
-    return (isinstance(value, str) and len(value) == 64
-            and all(char in "0123456789abcdef" for char in value))
+    return parse_fit_config(read_json(path, encoding="utf-8"))
 
 
 def rows_digest(rows: Any) -> str:
-    return hashlib.sha256(canonical_bytes(rows)).hexdigest()
+    return sha256_hex(canonical_bytes(rows))
 
 
 def validate_fit_export_objects(rows: Any, manifest: Any) -> None:
     """Apply the same complete contract to file-loaded and in-memory exports."""
-    if (not isinstance(manifest, dict)
-            or set(manifest) != {"schema_version", "namespace", "source_namespace",
-                                 "split", "n_rows", "fit_rows_sha256", "feature_params"}
+    if (not has_exact_keys(manifest, {
+            "schema_version", "namespace", "source_namespace", "split",
+            "n_rows", "fit_rows_sha256", "feature_params",
+        })
             or manifest["schema_version"] != EXPORT_SCHEMA
             or manifest["split"] != "fit"
             or not isinstance(manifest["namespace"], str)
@@ -187,10 +183,10 @@ def validate_fit_export_objects(rows: Any, manifest: Any) -> None:
         raise PolicyError("fit export digest mismatch")
     ids: set[str] = set()
     for row in rows:
-        if not isinstance(row, dict) or set(row) != {
+        if not has_exact_keys(row, {
             "sample_id", "split", "label", "features", "feature_params",
             "text_sha256", "source_image_sha256", "feature_image_sha256",
-        }:
+        }):
             raise PolicyError("invalid fit row fields")
         sample_id = row["sample_id"]
         if (not isinstance(sample_id, str) or not sample_id or sample_id in ids
@@ -202,12 +198,11 @@ def validate_fit_export_objects(rows: Any, manifest: Any) -> None:
             if not _valid_hash(row[name]):
                 raise PolicyError(f"invalid {name}")
         features = row["features"]
-        if not isinstance(features, dict) or set(features) != set(FEATURES):
+        if not has_exact_keys(features, set(FEATURES)):
             raise PolicyError("missing or unsupported feature")
         for name in FEATURES:
             value = features[name]
-            if (isinstance(value, bool) or not isinstance(value, (int, float))
-                    or not math.isfinite(value)):
+            if not is_int_or_float(value) or not math.isfinite(value):
                 raise PolicyError(f"non-finite feature: {name}")
     if [row["sample_id"] for row in rows] != sorted(ids):
         raise PolicyError("fit export rows must be ordered by sample_id")
@@ -215,14 +210,10 @@ def validate_fit_export_objects(rows: Any, manifest: Any) -> None:
 
 def load_fit_export(rows_path: str | Path, manifest_path: str | Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Accept only the physically exported tuning file and its manifest."""
-    with Path(manifest_path).open(encoding="utf-8") as stream:
-        manifest = json.load(stream)
-    rows: list[dict[str, Any]] = []
-    with Path(rows_path).open(encoding="utf-8") as stream:
-        for line in stream:
-            if not line.strip():
-                raise PolicyError("empty line in fit export")
-            rows.append(json.loads(line))
+    manifest = read_json(manifest_path, encoding="utf-8")
+    with open_jsonl(rows_path, encoding="utf-8",
+                    blank_error=PolicyError("empty line in fit export")) as entries:
+        rows = list(entries)
     validate_fit_export_objects(rows, manifest)
     return rows, manifest
 

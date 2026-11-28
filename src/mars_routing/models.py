@@ -12,55 +12,28 @@ Reference runtime defaults:
     Remote downloads and backend fallback require explicit configuration.
 """
 
-import hashlib
 import importlib
-import json
 import os
 import time
-from dataclasses import dataclass, field, replace
-from pathlib import Path
+from dataclasses import dataclass, replace
 from typing import Optional
 
 from loguru import logger
 from PIL import Image
 
 from mars_routing import yaml_io
+from mars_routing._model_records import GenerationOutput as GenerationOutput
 from mars_routing.errors import InvalidConfigError
 from mars_routing.execution_config import (
     PROMPT_POLICIES, build_model_config, validate_inference_resources, validate_model_options,
 )
-
-# ---------------------------------------------------------------------------
-# Path resolution helper
-# ---------------------------------------------------------------------------
-
-def _models_dir() -> str:
-    """
-    Root directory containing locally-cached model weights.
-
-    Override via env var MARS_MODELS_DIR. Default: "./models".
-    """
-    return os.environ.get("MARS_MODELS_DIR", "./models")
-
-
-def _resolve_local_path(subdir: str) -> str:
-    """Resolve a local model directory under MARS_MODELS_DIR."""
-    return str(Path(_models_dir()) / subdir)
-
-
-# ---------------------------------------------------------------------------
-# Data classes
-# ---------------------------------------------------------------------------
-
-@dataclass
-class GenerationOutput:
-    """Wrapper for model generation output."""
-    text: str
-    logprobs: Optional[list[list[tuple[str, float]]]] = None
-    token_ids: Optional[list[int]] = None
-    latency_seconds: float = 0.0
-    num_tokens: int = 0
-    metadata: dict = field(default_factory=dict)
+from mars_routing.helpers.hashing import sha256_text, text_or_json_sha256
+from mars_routing.helpers.model_files import resolve_model_path
+from mars_routing.helpers.paths import (
+    models_dir as _models_dir,
+    resolve_local_path as _resolve_local_path,
+    validate_text_path,
+)
 
 
 @dataclass
@@ -87,12 +60,7 @@ class ModelConfig:
     def _validate(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip():
             raise InvalidConfigError("name must be a nonempty string")
-        try:
-            path = os.fspath(self.local_path)
-        except TypeError as exc:
-            raise InvalidConfigError("local_path must be a string or text path-like object") from exc
-        if not isinstance(path, str):
-            raise InvalidConfigError("local_path must be a string or text path-like object")
+        validate_text_path(self.local_path, "local_path")
         if self.quantization is not None and not isinstance(self.quantization, str):
             raise InvalidConfigError("quantization must be a string or None")
         if not isinstance(self.dtype, str) or not self.dtype.strip():
@@ -155,18 +123,7 @@ class VLLMModel:
 
     @staticmethod
     def _resolve_model_path(config: ModelConfig) -> str:
-        local_path = Path(config.local_path)
-        if local_path.exists():
-            return str(local_path)
-        if config.allow_download:
-            logger.warning(
-                "Local weights not found at {}. Explicit remote download enabled.", local_path,
-            )
-            return config.name
-        raise FileNotFoundError(
-            f"Model weights not found at {local_path}. Set local_path to an existing "
-            "directory, or explicitly set allow_download=true."
-        )
+        return resolve_model_path(config)
 
     def _load_hf(self, config: ModelConfig, model_path: str):
         """Load the explicitly selected Hugging Face backend."""
@@ -303,13 +260,10 @@ class VLLMModel:
         prompt = self._tokenizer.apply_chat_template(
             messages, tokenize=False, add_generation_prompt=True,
         )
-        template_text = template if isinstance(template, str) else json.dumps(
-            template, sort_keys=True, ensure_ascii=False,
-        )
         self._last_prompt_trace = {
             "policy": policy, "family": spec.family, "model_name": self.model_name,
-            "template_sha256": hashlib.sha256(template_text.encode("utf-8")).hexdigest(),
-            "rendered_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+            "template_sha256": text_or_json_sha256(template),
+            "rendered_sha256": sha256_text(prompt),
         }
         return prompt, {"image": image}
 

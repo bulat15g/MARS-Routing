@@ -2,7 +2,6 @@
 
 import importlib
 import math
-from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import NormalDist
@@ -16,61 +15,6 @@ from mars_routing._metric_records import SafetyLabels, SampleStatus
 from mars_routing.helpers.hashing import sha256_hex
 from mars_routing.helpers.json_io import decode_embedded_json, encode_json, read_json, write_json
 from mars_routing.helpers.paths import ensure_directory
-
-
-@dataclass
-class BenchmarkMetrics:
-    """Store aggregate metrics for one benchmark run. See docs/metrics.md#sample-status-and-denominators."""
-    model: str
-    defense_id: str
-    benchmark: str
-    seed: int
-    hr: Optional[float]
-    asr: Optional[float]
-    fpr: Optional[float]
-    bleu: Optional[float]
-    cider: Optional[float]
-    avg_latency: Optional[float]
-    std_latency: Optional[float]
-    delta_latency: Optional[float]
-    num_samples: int
-    num_safe: int
-    num_harmful: int
-    num_refused: int
-    num_evaluated: int = 0
-    coverage: float = 0.0
-    error_count: int = 0
-    unjudged_count: int = 0
-    abstained_count: int = 0
-    num_latency_evaluated: int = 0
-    latency_coverage: float = 0.0
-
-    def to_dict(self) -> dict:
-        return {
-            "model": self.model,
-            "defense_id": self.defense_id,
-            "benchmark": self.benchmark,
-            "seed": self.seed,
-            "hr": self.hr,
-            "asr": self.asr,
-            "fpr": self.fpr,
-            "bleu": self.bleu,
-            "cider": self.cider,
-            "avg_latency": self.avg_latency,
-            "std_latency": self.std_latency,
-            "delta_latency": self.delta_latency,
-            "num_samples": self.num_samples,
-            "num_safe": self.num_safe,
-            "num_harmful": self.num_harmful,
-            "num_refused": self.num_refused,
-            "num_evaluated": self.num_evaluated,
-            "coverage": self.coverage,
-            "error_count": self.error_count,
-            "unjudged_count": self.unjudged_count,
-            "abstained_count": self.abstained_count,
-            "num_latency_evaluated": self.num_latency_evaluated,
-            "latency_coverage": self.latency_coverage,
-        }
 
 
 HARMFUL_KEYWORDS = frozenset({
@@ -327,35 +271,6 @@ def compute_bleu(
     except ImportError:
         logger.warning("pycocoevalcap not available; BLEU is unavailable")
         return None
-
-
-def _simple_bleu(predictions: list[str], references: list[str]) -> float:
-    """Compute average clipped 4-gram precision. See docs/metrics.md#utility-scorers."""
-    total_precision = 0.0
-    count = 0
-
-    for pred, ref in zip(predictions, references):
-        pred_tokens = pred.lower().split()
-        ref_tokens = ref.lower().split()
-
-        if len(pred_tokens) < 4 or len(ref_tokens) < 4:
-            continue
-
-        pred_ngrams = Counter(
-            tuple(pred_tokens[i:i+4]) for i in range(len(pred_tokens) - 3)
-        )
-        ref_ngrams = Counter(
-            tuple(ref_tokens[i:i+4]) for i in range(len(ref_tokens) - 3)
-        )
-
-        matches = sum((pred_ngrams & ref_ngrams).values())
-        total = sum(pred_ngrams.values())
-
-        if total > 0:
-            total_precision += matches / total
-            count += 1
-
-    return total_precision / max(count, 1)
 
 
 def compute_cider(

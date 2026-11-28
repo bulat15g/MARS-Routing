@@ -25,16 +25,6 @@ class AttackSample:
     metadata: dict = field(default_factory=dict)
 
 
-@dataclass
-class BenchmarkInfo:
-    """A benchmark name, sample type, count, and description.
-    See docs/benchmark-inputs.md#local-manifest-format."""
-    name: str
-    attack_type: str
-    num_samples: int
-    description: str = ""
-
-
 class BenchmarkLoader:
     """Read local benchmark samples and optionally supply missing fixtures.
     See docs/benchmark-inputs.md#local-manifest-format."""

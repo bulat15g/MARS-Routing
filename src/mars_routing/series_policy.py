@@ -92,7 +92,7 @@ def _read_series_document(path: str | Path) -> Any:
 
 
 def load_series_policy(path: str | Path) -> dict[str, Any]:
-    """Load a validated, mutable series document.
+    """JSON-shaped form; new code uses `load_series_policy_record`.
     See docs/policies.md#archived-series.
     """
     return validate_series_policy(_read_series_document(path))
@@ -118,7 +118,7 @@ def route_series(image, model_tier, policy: SeriesPolicy | dict[str, Any] | None
     See docs/policies.md#archived-series.
     """
     if policy is None:
-        raise InvalidConfigError("explicit series policy required; call load_series_policy(path)")
+        raise InvalidConfigError("explicit series policy required; call load_series_policy_record(path)")
     if not isinstance(policy, SeriesPolicy):
         policy = parse_series_policy(policy)
     if not isinstance(image, Image.Image) or image.mode != "RGB":

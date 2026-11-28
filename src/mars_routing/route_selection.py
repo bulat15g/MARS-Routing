@@ -5,7 +5,7 @@ See docs/routing.md#assigned-and-covering-modes.
 from collections.abc import Mapping
 from enum import Enum
 
-from mars_routing.errors import InvalidBudgetError, InvalidConfigError, InvalidInputError, InvalidProfileError
+from mars_routing.errors import InvalidBudgetError, InvalidConfigError
 from mars_routing.helpers.validation import finite_number as finite_number
 
 

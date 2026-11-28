@@ -570,6 +570,7 @@ class DefensePipeline:
                                   lambda: defense.generate_response(ctx))
             if produced is None:
                 continue
+            # The preflight checks class methods. This also catches instance overrides.
             if response is not None:
                 raise RuntimeError(
                     "More than one defense claimed the generation phase: "
@@ -659,6 +660,7 @@ def build_defense(
     """Construct one adapter by name.
     See docs/defenses.md#factory-parameters-and-overrides."""
     _validate_implementation(implementation)
+    # Check adapter names by equality before using them as factory keys.
     if implementation == "measured" and (
         "rapguard" == name or "adashield" == name or "smoothvlm" == name
     ):

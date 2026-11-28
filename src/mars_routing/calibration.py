@@ -17,7 +17,7 @@ import numpy as np
 
 from mars_routing._routing_records import AttackType, FeatureParams, FitScore, ModelTier, RoutingCell, RoutingTable
 from mars_routing.configured_routing import (
-    FEATURES, PARAMS, FitProvenance, PolicyError, TreeClassifier, TreeLeaf,
+    FEATURES, FitProvenance, PolicyError, TreeClassifier, TreeLeaf,
     TreePolicy, TreeSearch, TreeSplit, build_tree_policy, canonical_bytes,
     canonical_route_table, valid_feature_params,
 )
@@ -99,6 +99,10 @@ class FitManifest:
 
 @dataclass(frozen=True, slots=True)
 class FitExportWire:
+    """JSON-shaped form; new code uses `load_fit_export_record`.
+    See docs/calibration.md#fit-export-and-validation.
+    """
+
     rows: list[dict[str, Any]]
     manifest: dict[str, Any]
 
@@ -155,6 +159,9 @@ def validate_config(config: Any) -> dict[str, Any]:
 
 
 def parse_fit_config(config: Any) -> FitConfig:
+    """Validate an in-memory fit configuration and return a snapshot.
+    See docs/calibration.md#fit-configuration.
+    """
     validate_config(config)
     return FitConfig(
         available_features=tuple(config["available_features"]), depths=tuple(config["depths"]),
@@ -166,6 +173,9 @@ def parse_fit_config(config: Any) -> FitConfig:
 
 
 def load_fit_config(path: str | Path) -> FitConfig:
+    """Load and validate a fit configuration from JSON.
+    See docs/calibration.md#fit-configuration.
+    """
     return parse_fit_config(read_json(path, encoding="utf-8"))
 
 
@@ -224,7 +234,7 @@ def validate_fit_export_objects(rows: Any, manifest: Any) -> None:
 
 
 def load_fit_export(rows_path: str | Path, manifest_path: str | Path) -> FitExportWire:
-    """Load the exported fit JSONL rows and their manifest.
+    """JSON-shaped form; new code uses `load_fit_export_record`.
     See docs/calibration.md#fit-export-and-validation.
     """
     manifest = read_json(manifest_path, encoding="utf-8")
@@ -260,6 +270,9 @@ def parse_fit_export(rows: Any, manifest: Any) -> FitExport:
 
 
 def load_fit_export_record(rows_path: str | Path, manifest_path: str | Path) -> FitExport:
+    """Load the fit JSONL rows and manifest as a validated snapshot.
+    See docs/calibration.md#fit-export-and-validation.
+    """
     wire = load_fit_export(rows_path, manifest_path)
     return _fit_export_snapshot(wire.rows, wire.manifest)
 
@@ -429,6 +442,11 @@ class FitResult:
 
 @dataclass(frozen=True, slots=True)
 class LegacyFitResult:
+    """JSON-shaped form; new code uses `fit_policy_records`.
+    The `candidate_log` field holds the dictionary from `FitResult.candidate_log()`.
+    See docs/calibration.md#output-and-provenance.
+    """
+
     policy: dict[str, Any]
     candidate_log: dict[str, Any]
     tree: Any
@@ -444,7 +462,7 @@ def fit_policy(
     outcomes: dict[str, dict[str, float]] | None = None,
     model_tier: str = ModelTier.MEDIUM.value,
 ) -> LegacyFitResult:
-    """Fit from wire inputs and return the saved policy, log, and tree.
+    """JSON-shaped form; new code uses `fit_policy_records`.
     See docs/calibration.md#output-and-provenance.
     """
     fit_config = parse_fit_config(config)

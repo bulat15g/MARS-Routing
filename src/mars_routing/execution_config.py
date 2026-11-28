@@ -29,12 +29,14 @@ _DEFENSE_IMPLEMENTATIONS = frozenset({"measured", "faithful"})
 
 
 def _is_prompt_policy(value: object) -> bool:
+    # Use equality for str subclasses, which can override equality or be unhashable.
     if type(value) is str:
         return value in _PROMPT_POLICY_VALUES
     return isinstance(value, str) and value in PROMPT_POLICIES
 
 
 def validate_model_options(backend: str, prompt_policy: str, max_model_len: int | None) -> None:
+    # Keep the equality checks for str subclasses.
     if type(backend) is str:
         supported_backend = backend in _MODEL_BACKENDS
     else:
@@ -218,6 +220,9 @@ def benchmark_names(data: ConfigMapping) -> list[str]:
 
 
 def benchmark_settings(data: ExecutionConfig | ConfigMapping, name: str) -> BenchmarkSettings:
+    """Get a named benchmark's settings or use defaults.
+    See docs/configuration.md#experiment-and-benchmark-settings.
+    """
     if isinstance(data, ExecutionConfig):
         return data.benchmarks.named.get(name, _DEFAULT_BENCHMARK)
     benchmarks = _mapping(data["benchmarks"], "benchmarks")
@@ -320,6 +325,7 @@ class DefenseSettings:
     @classmethod
     def from_mapping(cls, data: ConfigMapping) -> "DefenseSettings":
         implementation = data.get("adapter_implementation")
+        # Compare other values directly so None and custom equality retain their semantics.
         if type(implementation) is str:
             supported = implementation in _DEFENSE_IMPLEMENTATIONS
         else:

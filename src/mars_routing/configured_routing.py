@@ -154,10 +154,16 @@ def canonical_bytes(value: Any) -> bytes:
 
 
 def content_hash(payload: Mapping[str, Any]) -> str:
+    """Hash the canonical JSON encoding of a policy payload.
+    See docs/policies.md#saved-trees.
+    """
     return sha256_hex(canonical_bytes(payload))
 
 
 def canonical_route_table() -> dict[str, str]:
+    """Encode the design routing table with `attack|tier` keys.
+    See docs/policies.md#saved-trees.
+    """
     return {
         f"{attack.value}|{tier.value}": name
         for (attack, tier), name in routing.ROUTING_TABLE.items()
@@ -298,12 +304,15 @@ def validate_policy(policy: Any) -> dict[str, Any]:
 
 
 def make_policy(payload: dict[str, Any]) -> dict[str, Any]:
+    """Wrap and validate a tree policy payload with its SHA-256 digest.
+    See docs/policies.md#saved-trees.
+    """
     policy = {"payload": payload, "sha256": content_hash(payload)}
     return validate_policy(policy)
 
 
 def load_policy(path: str | Path) -> dict[str, Any]:
-    """Load a validated, mutable tree policy dictionary.
+    """JSON-shaped form; new code uses `load_tree_policy`.
     See docs/policies.md#saved-trees.
     """
     return validate_policy(read_json(path, encoding="utf-8"))
@@ -347,6 +356,9 @@ def load_tree_policy(path: str | Path) -> TreePolicy:
 
 def build_tree_policy(classifier: TreeClassifier, table: RoutingTable,
                       provenance: FitProvenance, search: TreeSearch) -> TreePolicy:
+    """Build a validated tree policy snapshot from its component records.
+    See docs/policies.md#saved-trees.
+    """
     wire = make_policy(_tree_payload(classifier, table, provenance, search))
     return TreePolicy(classifier, table, provenance, search, wire["sha256"])
 
@@ -438,6 +450,10 @@ def route_with_policy(
 
 @dataclass(frozen=True, slots=True)
 class ConfiguredRun:
+    """Hold the selected route, routing trace, and defense result.
+    See docs/policies.md#saved-policy-execution.
+    """
+
     route: str
     trace: dict[str, Any]
     result: Any

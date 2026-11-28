@@ -64,6 +64,10 @@ class AdaptiveRoute:
 
 @dataclass(frozen=True, slots=True)
 class SavedRoute:
+    """Hold a route selected by a saved policy and its routing trace.
+    See docs/policies.md#saved-policy-execution.
+    """
+
     route: str
     trace: dict[str, Any]
 

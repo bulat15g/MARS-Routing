@@ -135,7 +135,7 @@ def best_constant_route(
     latency_budget: float | None = None,
     latency_costs: dict[str, float] | None = None,
 ) -> dict[str, str | float]:
-    """Return the best feasible constant route and its value as a dictionary.
+    """JSON-shaped form; new code uses `best_constant_route_record`.
     See docs/policies.md#factored-evaluation.
     """
     return best_constant_route_record(
@@ -145,6 +145,10 @@ def best_constant_route(
 
 @dataclass(frozen=True, slots=True)
 class BestConstantRoute:
+    """Hold the best feasible constant route and its expected value.
+    See docs/policies.md#factored-evaluation.
+    """
+
     route: str
     value: float
 

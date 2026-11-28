@@ -14,6 +14,7 @@ _COMPONENT_NAMES = frozenset({"adashield", "rapguard", "smoothvlm"})
 
 
 def _is_component_name(value: object) -> bool:
+    # Equality preserves comparison behavior for str subclasses and other objects.
     if type(value) is str:
         return value in _COMPONENT_NAMES
     return "adashield" == value or "rapguard" == value or "smoothvlm" == value

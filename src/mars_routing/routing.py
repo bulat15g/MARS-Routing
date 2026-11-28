@@ -14,11 +14,9 @@ from mars_routing._routing_records import (
     AdaptiveRoute, AttackClassification, AttackType, BlockVariance, ModelTier,
     RoutingCell, RoutingKey, RoutingTable, RoutingThresholds,
 )
+from mars_routing.errors import InvalidConfigError, InvalidInputError, InvalidProfileError
 from mars_routing.helpers.validation import finite_number
-from mars_routing.route_selection import (
-    ROUTE_TO_DEFENSE_ID, select_assigned_route, select_covering_route,
-    ExecutionMode, InvalidBudgetError, InvalidConfigError, InvalidInputError, InvalidProfileError,
-)
+from mars_routing.route_selection import ExecutionMode, select_assigned_route, select_covering_route
 
 
 # Attack type classifier (SPEC.md, mars-classifier)
@@ -229,6 +227,7 @@ ROUTING_TABLE: dict[RoutingKey, str] = {
     (AttackType.UNKNOWN, ModelTier.MEDIUM): "adashield+rapguard",
     (AttackType.UNKNOWN, ModelTier.WEAK):   "smoothvlm+adashield+rapguard",
 }
+
 
 def route(
     attack_type: AttackType,

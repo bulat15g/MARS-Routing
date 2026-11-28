@@ -194,6 +194,7 @@ class VLLMModel:
             token_ids=list(output.token_ids) if output.token_ids else None,
             latency_seconds=latency,
             num_tokens=len(output.token_ids) if output.token_ids else len(response_text.split()),
+            # The trace is set when the tokenizer renders a prompt.
             metadata={"prompt": dict(self._last_prompt_trace)}
                 if hasattr(self, "_last_prompt_trace") else {},
         )
@@ -211,7 +212,9 @@ class VLLMModel:
     def _build_vllm_prompt(
         self, image: Image.Image, text: str
     ) -> _BuiltPrompt:
-        """Render single-image chat with the native tokenizer template. See docs/execution.md#prompt-modes-and-hashes."""
+        """Render chat with the native template for both backends and the tokenizer check.
+        See docs/execution.md#prompt-modes-and-hashes.
+        """
         leaf = self.model_name.rsplit("/", 1)[-1].lower()
         spec = _prompt_spec(leaf)
         policy = self.config.prompt_policy
@@ -245,7 +248,9 @@ class VLLMModel:
     def get_token_logprobs(
         self, image: Image.Image, text: str, response: str
     ) -> list[float]:
-        """Read the first logprob row from a one-token generation. See docs/execution.md#models-and-requests."""
+        """Read the first logprob row from a one-token generation.
+        The `response` argument is accepted and unused. See docs/execution.md#models-and-requests.
+        """
         output = self.generate(
             image, text, max_tokens=1, return_logprobs=True
         )

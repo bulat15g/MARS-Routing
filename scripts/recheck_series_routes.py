@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from mars_routing._routing_records import ModelTier
+from mars_routing.routing import ModelTier
 from mars_routing.series_policy import DEFAULT_SERIES_POLICY, load_series_policy_record, route_series
 
 

@@ -34,9 +34,7 @@ from mars_routing.execution_config import (
 )
 from mars_routing.helpers.formatting import optional_decimal
 from mars_routing.helpers.hashing import python_source_sha256, sha256_bytes, sha256_hex
-from mars_routing.helpers.json_io import (
-    _json_key, encode_json, json_comparable as _json_comparable, write_json,
-)
+from mars_routing.helpers.json_io import encode_json, write_json
 from mars_routing.helpers.model_files import weight_revision
 from mars_routing.helpers.paths import ensure_directory, models_dir
 from mars_routing.helpers.yaml_io import read_yaml as _read_yaml
@@ -108,6 +106,9 @@ class ExperimentRunner:
 
     @config.setter
     def config(self, value: ExecutionConfig | ConfigMapping) -> None:
+        """Accept an in-memory mapping for tests and embedding.
+        See docs/configuration.md#experiment-and-benchmark-settings.
+        """
         if isinstance(getattr(self, "_config", None), ExecutionConfig):
             raise AttributeError("construct a new ExperimentRunner to change its configuration")
         self._config = value

@@ -176,6 +176,7 @@ def decide_policy(outcomes, predictions, populations, components, *, holdout_com
     """Fit two candidates and choose using a frozen component holdout.
     See docs/policies.md#frozen-holdout-decision.
     """
+    # Shared validation requires at least two folds; this decision reports one frozen split.
     n_folds = 2
     data = _prepare_policy(
         outcomes, predictions, populations, components, weight=weight, alpha=alpha,

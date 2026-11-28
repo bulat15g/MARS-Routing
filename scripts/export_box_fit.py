@@ -8,9 +8,8 @@ import math
 from pathlib import Path
 
 
-from mars_routing._routing_records import FeatureParams
 from mars_routing.calibration import EXPORT_SCHEMA, FitRow, rows_digest
-from mars_routing.configured_routing import FEATURES, PARAMS, PolicyError, valid_feature_params
+from mars_routing.configured_routing import FEATURES, PARAMS, FeatureParams, PolicyError, valid_feature_params
 
 
 _CLI_DESCRIPTION = """Export fit rows from explicit split and feature files into the calibration contract."""

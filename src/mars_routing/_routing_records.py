@@ -11,7 +11,6 @@ from types import MappingProxyType
 from typing import Any, TypeAlias
 
 from mars_routing.errors import InvalidConfigError
-from mars_routing.helpers.records import PositionalRecord
 from mars_routing.helpers.validation import finite_number
 from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 
@@ -34,40 +33,42 @@ class FitScore(str, Enum):
     NEGATIVE_EXPECTED_REGRET = "negative_expected_regret"
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class BlockVariance(PositionalRecord):
+@dataclass(frozen=True, slots=True)
+class BlockVariance:
     cv: float
     mean_var: float
 
+    def to_wire(self) -> list[float]:
+        return [self.cv, self.mean_var]
 
-@dataclass(frozen=True, slots=True, eq=False)
-class AttackClassification(PositionalRecord):
+
+@dataclass(frozen=True, slots=True)
+class AttackClassification:
     attack_type: AttackType
     features: dict[str, float]
 
-    @classmethod
-    def from_result(
-        cls, result: AttackClassification | tuple[AttackType, dict[str, float]],
-    ) -> AttackClassification:
-        return result if isinstance(result, cls) else cls(*result)
+    def to_wire(self) -> list[str | dict[str, float]]:
+        return [self.attack_type.value, self.features]
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class AdaptiveRoute(PositionalRecord):
+@dataclass(frozen=True, slots=True)
+class AdaptiveRoute:
     route: str
     attack_type: AttackType
     model_tier: ModelTier
     features: dict[str, float]
 
+    def to_wire(self) -> list[str | dict[str, float]]:
+        return [self.route, self.attack_type.value, self.model_tier.value, self.features]
 
-@dataclass(frozen=True, slots=True, eq=False)
-class SavedRoute(PositionalRecord):
+
+@dataclass(frozen=True, slots=True)
+class SavedRoute:
     route: str
     trace: dict[str, Any]
 
-    @classmethod
-    def from_result(cls, result: SavedRoute | tuple[str, dict[str, Any]]) -> SavedRoute:
-        return result if isinstance(result, cls) else cls(*result)
+    def to_wire(self) -> list[str | dict[str, Any]]:
+        return [self.route, self.trace]
 
 
 @dataclass(frozen=True, slots=True)

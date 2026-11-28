@@ -23,7 +23,6 @@ from mars_routing.configured_routing import (
 )
 from mars_routing.helpers.hashing import is_sha256_hex as _valid_hash, sha256_hex
 from mars_routing.helpers.json_io import open_jsonl, read_json
-from mars_routing.helpers.records import PositionalRecord
 from mars_routing.helpers.validation import has_exact_keys, is_int_or_float
 from mars_routing.policy_tables import estimate_confusion, estimate_regret_matrix, regret_score
 from mars_routing.route_selection import ROUTE_ORDER
@@ -98,10 +97,13 @@ class FitManifest:
                 "fit_rows_sha256": self.fit_rows_sha256, "feature_params": self.feature_params.to_wire()}
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class FitExportWire(PositionalRecord):
+@dataclass(frozen=True, slots=True)
+class FitExportWire:
     rows: list[dict[str, Any]]
     manifest: dict[str, Any]
+
+    def to_wire(self) -> list[list[dict[str, Any]] | dict[str, Any]]:
+        return [self.rows, self.manifest]
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,9 +115,9 @@ class FitExport:
     rows: tuple[FitRow, ...]
     manifest: FitManifest
 
-    def to_wire(self) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    def to_wire(self) -> list[list[dict[str, Any]] | dict[str, Any]]:
         """Return the export's JSON-compatible pair. See docs/calibration.md#fit-export-and-validation."""
-        return [row.to_wire() for row in self.rows], self.manifest.to_wire()
+        return [[row.to_wire() for row in self.rows], self.manifest.to_wire()]
 
 
 def validate_config(config: Any) -> dict[str, Any]:
@@ -259,8 +261,6 @@ def parse_fit_export(rows: Any, manifest: Any) -> FitExport:
 
 def load_fit_export_record(rows_path: str | Path, manifest_path: str | Path) -> FitExport:
     wire = load_fit_export(rows_path, manifest_path)
-    if not isinstance(wire, FitExportWire):
-        wire = FitExportWire(*wire)
     return _fit_export_snapshot(wire.rows, wire.manifest)
 
 
@@ -426,8 +426,8 @@ class FitResult:
         return log
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class LegacyFitResult(PositionalRecord):
+@dataclass(frozen=True, slots=True)
+class LegacyFitResult:
     policy: dict[str, Any]
     candidate_log: dict[str, Any]
     tree: Any

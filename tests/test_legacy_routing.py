@@ -1,7 +1,5 @@
 """Compare routing and selection with reference source and saved feature, policy, and trace inputs."""
 
-from mars_routing import routing as _routing_example
-
 import importlib
 import hashlib
 import itertools
@@ -16,6 +14,7 @@ import numpy as np
 from PIL import Image
 
 from mars_routing import configured_routing, routing
+from mars_routing import routing as _routing_example
 
 
 class LegacyRoutingContractTest(unittest.TestCase):
@@ -56,10 +55,11 @@ class LegacyRoutingContractTest(unittest.TestCase):
             for gray in fixtures:
                 rgb = np.repeat(gray[..., None], 3, axis=2)
                 rgba = np.concatenate((rgb, np.full((h, w, 1), 255, dtype=np.uint8)), axis=2)
-                for image in (gray, rgb, rgba, Image.fromarray(gray), Image.fromarray(rgb), Image.fromarray(rgba)):
-                    label, features = routing.classify_attack_type(image, thresholds=_routing_example.DEFAULT_THRESHOLDS)
+                for image in [gray, rgb, rgba, Image.fromarray(gray), Image.fromarray(rgb), Image.fromarray(rgba)]:
+                    classification = routing.classify_attack_type(image, thresholds=_routing_example.DEFAULT_THRESHOLDS)
+                    label = classification.attack_type
                     old_label, old_features = self.before.classify_attack_type(image)
-                    self.assertEqual(features, old_features)
+                    self.assertEqual(classification.features, old_features)
                     if min(h, w) < 16:
                         self.assertEqual(label, routing.AttackType.UNKNOWN)
                         changed += label != old_label
@@ -70,8 +70,11 @@ class LegacyRoutingContractTest(unittest.TestCase):
                     # Saved trees keep their predictions, even for K=0.
                     if total % 17 == 0:
                         for tier in routing.ModelTier:
-                            self.assertEqual(configured_routing.route_with_policy(image, tier.value, policy),
-                                             self.before_configured.route_with_policy(image, tier.value, old_policy))
+                            selection = configured_routing.route_with_policy(image, tier.value, policy)
+                            old_route, old_trace = self.before_configured.route_with_policy(
+                                image, tier.value, old_policy)
+                            self.assertEqual(selection.route, old_route)
+                            self.assertEqual(selection.trace, old_trace)
         self.assertEqual(seen, {label.value for label in routing.AttackType})
         print(f"legacy finite image domain: {total} inputs, 4 threshold branches; "
               f"{changed} intentional K=0 label differences; all features and sampled saved-tree traces identical")
@@ -128,7 +131,7 @@ class LegacyRoutingContractTest(unittest.TestCase):
                                  self.before_configured.predict_features(point, old_policy))
                 for tier in routing.ModelTier:
                     self.assertEqual(routing.route(label, tier, routing_table=_routing_example.ROUTING_TABLE), self.before.route(label, tier))
-                    cells.add((label, tier.value))
+                    cells.add(routing.RoutingCell(routing.AttackType(label), tier))
                 count += 1
         self.assertGreater(count, 0)
         print(f"legacy compatibility: {count} saved feature rows, {len(cells)} distinct cells, classifier predictions identical")
@@ -146,7 +149,7 @@ class LegacyRoutingContractTest(unittest.TestCase):
                     expected = row["effective_defense"]
                     self.assertEqual(routing.route(label, tier, routing_table=_routing_example.ROUTING_TABLE), expected)
                     self.assertEqual(self.before.route(label, tier), expected)
-                    cells.add((label, tier))
+                    cells.add(routing.RoutingCell(routing.AttackType(label), routing.ModelTier(tier)))
                     count += 1
         self.assertGreater(count, 0)
         print(f"recorded calibrated series: {count} rows, {len(cells)} distinct cells in {len(files)} files, routes identical")

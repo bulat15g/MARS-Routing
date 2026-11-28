@@ -75,14 +75,15 @@ class PolicyTablesContractTest(unittest.TestCase):
                    "patch": {"adashield": 0., "none": 1.}}
         confusion = {a: {"clean": 1., "unknown": 0.} for a in effects}
         prior = {"clean": .75, "patch": .25}
-        before = copy.deepcopy((effects, confusion, prior))
+        before = copy.deepcopy(dict(effects=effects, confusion=confusion, priors=prior))
         self.assertEqual(build_routing_table(effects, confusion, prior),
                          {"clean": "adashield", "unknown": "adashield"})
         prior = {"clean": .5, "patch": .5}
         self.assertEqual(build_routing_table(effects, confusion, prior),
                          {"clean": "none", "unknown": "none"})
         self.assertEqual(best_constant_route(effects, prior)["route"], "none")
-        self.assertEqual((effects, confusion, {"clean": .75, "patch": .25}), before)
+        self.assertEqual(dict(effects=effects, confusion=confusion, priors={"clean": .75, "patch": .25}),
+                         before)
 
     def test_worst_case_matches_all_reachable_choices(self):
         effects = {"clean": {"none": .9, "adashield": .5},
@@ -104,18 +105,24 @@ class PolicyTablesContractTest(unittest.TestCase):
     def test_invalid_inputs_and_missing_measurements_are_errors(self):
         effects = {"clean": {"none": 0., "adashield": 1.}}
         confusion, prior = {"clean": {"clean": 1.}}, {"clean": 1.}
-        invalid = [({}, confusion, prior), (effects, {}, prior), (effects, confusion, {}),
-                   (effects, {"clean": {"clean": .7}}, prior),
-                   (effects, confusion, {"clean": -.5}),
-                   (effects, confusion, {"clean": float("nan")}),
-                   ({"clean": {"none": float("inf")}}, confusion, prior),
-                   ({"clean": {"invented": 1.}}, confusion, prior),
-                   ({"clean": {"none": True}}, confusion, prior),
-                   ({"clean": {"none": 1.}, "patch": {}},
-                    {"clean": {"clean": 1.}, "patch": {"clean": 1.}}, {"clean": .5, "patch": .5})]
+        valid = dict(effects=effects, confusion=confusion, priors=prior)
+        invalid = [
+            dict(valid, effects={}),
+            dict(valid, confusion={}),
+            dict(valid, priors={}),
+            dict(valid, confusion={"clean": {"clean": .7}}),
+            dict(valid, priors={"clean": -.5}),
+            dict(valid, priors={"clean": float("nan")}),
+            dict(valid, effects={"clean": {"none": float("inf")}}),
+            dict(valid, effects={"clean": {"invented": 1.}}),
+            dict(valid, effects={"clean": {"none": True}}),
+            dict(effects={"clean": {"none": 1.}, "patch": {}},
+                 confusion={"clean": {"clean": 1.}, "patch": {"clean": 1.}},
+                 priors={"clean": .5, "patch": .5}),
+        ]
         for args in invalid:
             with self.assertRaises(ValueError):
-                build_routing_table(*args)
+                build_routing_table(**args)
         with self.assertRaisesRegex(ValueError, "measured latency_costs"):
             build_routing_table(effects, confusion, prior, latency_budget=1.)
         with self.assertRaisesRegex(ValueError, "lacks measured routes"):

@@ -132,9 +132,8 @@ def classify_attack_type(
 
     edge_ratio = compute_edge_ratio(gray, tau_g=t.gradient_threshold)
     variance = compute_block_variance_cv(gray, block_size=t.block_size)
-    if not isinstance(variance, BlockVariance):
-        variance = BlockVariance(*variance)
-    cv, mean_var = variance.cv, variance.mean_var
+    cv = variance.cv
+    mean_var = variance.mean_var
     entropy = compute_entropy(gray)
 
     features = {
@@ -293,7 +292,7 @@ def adaptive_route(
         and (not isinstance(thresholds, Mapping) or set(thresholds) != set(DEFAULT_THRESHOLDS))
     ):
         raise InvalidConfigError("explicit full thresholds and routing_table required")
-    classification = AttackClassification.from_result(classify_attack_type(image, thresholds=thresholds))
+    classification = classify_attack_type(image, thresholds=thresholds)
     defense = route(
         classification.attack_type,
         model_tier,

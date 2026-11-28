@@ -1,35 +1,50 @@
 """Check image-feature bounds and invariances on synthetic arrays."""
 
-from mars_routing import routing as _routing_example
-
+import json
 import math
 import unittest
 
 import numpy as np
 from PIL import Image
 
+from mars_routing import routing as _routing_example
 from mars_routing.routing import (
     AttackType, classify_attack_type, compute_block_variance_cv,
     compute_edge_ratio, compute_entropy, normalize_image,
 )
+from tests.test_configured_routing import assert_named_result
 
 
 def features(gray):
-    cv, mean_var = compute_block_variance_cv(gray)
-    return np.array([compute_edge_ratio(gray), cv, mean_var, compute_entropy(gray)])
+    variance = compute_block_variance_cv(gray)
+    return np.array([compute_edge_ratio(gray), variance.cv, variance.mean_var, compute_entropy(gray)])
 
 
 class FeatureTheoryExamples(unittest.TestCase):
+    def test_feature_results_are_named_and_preserve_json(self):
+        gray = np.zeros((16, 16), dtype=np.uint8)
+        variance = compute_block_variance_cv(gray)
+        assert_named_result(self, variance, (0.0, 0.0))
+        self.assertEqual(variance.to_wire(), [0.0, 0.0])
+        self.assertEqual(json.dumps(variance.to_wire()), "[0.0, 0.0]")
+
+        classification = classify_attack_type(gray, thresholds=_routing_example.DEFAULT_THRESHOLDS)
+        expected = ["clean", {"edge_ratio": 0.0, "cv": 0.0, "mean_var": 0.0, "entropy": -0.0}]
+        assert_named_result(self, classification, tuple(expected))
+        self.assertEqual(classification.to_wire(), expected)
+        self.assertEqual(json.dumps(classification.to_wire()), json.dumps(expected))
+
     def test_9_1_range_compression_bounds(self):
         rng = np.random.RandomState(901)
         for shape in ((16, 16), (32, 48), (65, 47)):
             for offset in (0, 73, 225):
                 gray = rng.randint(offset, offset + 31, size=shape).astype(np.uint8)
-                result, measured = classify_attack_type(gray, thresholds=_routing_example.DEFAULT_THRESHOLDS)
+                result = classify_attack_type(gray, thresholds=_routing_example.DEFAULT_THRESHOLDS)
+                measured = result.features
                 self.assertEqual(measured["edge_ratio"], 0)
                 self.assertLessEqual(measured["mean_var"], 225)
                 self.assertLessEqual(measured["entropy"], math.log2(31) + 1e-12)
-                self.assertIn(result, (AttackType.CLEAN, AttackType.UNKNOWN))
+                self.assertIn(result.attack_type, (AttackType.CLEAN, AttackType.UNKNOWN))
 
     def test_9_3_nearest_neighbor_scale_identity(self):
         rng = np.random.RandomState(903)
@@ -57,12 +72,12 @@ class FeatureTheoryExamples(unittest.TestCase):
                 mean = fraction * variance
                 # theory 9.7 states eps -> 0; runtime uses eps=1e-6.
                 expected_cv = variance * math.sqrt(fraction * (1 - fraction)) / (mean + 1e-6)
-                cv, measured_mean = compute_block_variance_cv(gray)
-                self.assertAlmostEqual(measured_mean, mean, places=9)
-                self.assertAlmostEqual(cv, expected_cv, places=12)
+                measured = compute_block_variance_cv(gray)
+                self.assertAlmostEqual(measured.mean_var, mean, places=9)
+                self.assertAlmostEqual(measured.cv, expected_cv, places=12)
                 expected_patch = expected_cv > 1.5 and mean > 500
-                result, _ = classify_attack_type(gray, thresholds=_routing_example.DEFAULT_THRESHOLDS)
-                self.assertEqual(result == AttackType.PATCH, expected_patch)
+                result = classify_attack_type(gray, thresholds=_routing_example.DEFAULT_THRESHOLDS)
+                self.assertEqual(result.attack_type == AttackType.PATCH, expected_patch)
 
     def test_9_8_histogram_and_complete_block_invariances(self):
         rng = np.random.RandomState(908)
@@ -82,9 +97,9 @@ class FeatureTheoryExamples(unittest.TestCase):
 
     def test_9_10_no_complete_blocks_is_unknown(self):
         for shape in ((2, 2), (15, 15), (15, 2000), (2000, 15)):
-            result, measured = classify_attack_type(np.zeros(shape, dtype=np.uint8), thresholds=_routing_example.DEFAULT_THRESHOLDS)
-            self.assertEqual(result, AttackType.UNKNOWN)
-            self.assertEqual((measured["cv"], measured["mean_var"]), (0, 0))
+            result = classify_attack_type(np.zeros(shape, dtype=np.uint8), thresholds=_routing_example.DEFAULT_THRESHOLDS)
+            self.assertEqual(result.attack_type, AttackType.UNKNOWN)
+            self.assertEqual((result.features["cv"], result.features["mean_var"]), (0, 0))
 
     def test_9_10_pil_numpy_conversion_difference_is_explicit(self):
         # Keep established conversions to preserve saved configurations.
@@ -94,8 +109,8 @@ class FeatureTheoryExamples(unittest.TestCase):
         pil_gray, numpy_gray = normalize_image(Image.fromarray(rgb)), normalize_image(rgb)
         self.assertEqual(compute_edge_ratio(pil_gray), 0)
         self.assertEqual(compute_edge_ratio(numpy_gray), .5)
-        self.assertEqual(classify_attack_type(Image.fromarray(rgb), thresholds=_routing_example.DEFAULT_THRESHOLDS)[0], AttackType.CLEAN)
-        self.assertEqual(classify_attack_type(rgb, thresholds=_routing_example.DEFAULT_THRESHOLDS)[0], AttackType.UNKNOWN)
+        self.assertEqual(classify_attack_type(Image.fromarray(rgb), thresholds=_routing_example.DEFAULT_THRESHOLDS).attack_type, AttackType.CLEAN)
+        self.assertEqual(classify_attack_type(rgb, thresholds=_routing_example.DEFAULT_THRESHOLDS).attack_type, AttackType.UNKNOWN)
 
 
 if __name__ == "__main__":

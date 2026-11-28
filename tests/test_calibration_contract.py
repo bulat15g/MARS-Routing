@@ -5,24 +5,33 @@ import hashlib
 import json
 import tempfile
 import unittest
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
 from mars_routing.calibration import (
-    component_groups, fit_policy, load_fit_export, rows_digest,
+    LegacyFitResult, component_groups, fit_policy, load_fit_export, load_fit_export_record, rows_digest,
     validate_fit_export_objects,
 )
 from mars_routing.configured_routing import PARAMS, PolicyError, predict_features, canonical_route_table
+from tests.test_configured_routing import assert_named_result
 
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def synthetic_export():
+@dataclass(frozen=True, slots=True)
+class SyntheticExport:
+    rows: list[dict]
+    manifest: dict
+    config: dict
+
+
+def synthetic_export() -> SyntheticExport:
     rows = []
-    for label, edge in (("clean", 0.10), ("patch", 0.50), ("typography", 0.90)):
+    for label, edge in {"clean": 0.10, "patch": 0.50, "typography": 0.90}.items():
         for group in range(12):
             for repeat in range(2):
                 sample_id = f"{label}-{group:02d}-{repeat}"
@@ -55,12 +64,13 @@ def synthetic_export():
         "class_labels": ["typography", "patch", "clean"],
         "attack_labels": ["typography", "patch"], "clean_label": "clean",
     }
-    return rows, manifest, config
+    return SyntheticExport(rows, manifest, config)
 
 
 class CalibrationContractTest(unittest.TestCase):
     def test_in_memory_fit_contract_cannot_be_bypassed_with_new_digest(self):
-        rows, manifest, config = synthetic_export()
+        export = synthetic_export()
+        rows, manifest, config = export.rows, export.manifest, export.config
         cases = []
         changed = copy.deepcopy(rows)
         changed[1]["sample_id"] = changed[0]["sample_id"]
@@ -87,15 +97,23 @@ class CalibrationContractTest(unittest.TestCase):
                 fit_policy(changed, altered_manifest, config)
 
     def test_export_rejects_nonfit_and_changed_digest(self):
-        rows, manifest, _ = synthetic_export()
+        export = synthetic_export()
+        rows, manifest = export.rows, export.manifest
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             rows_path = root / "fit.jsonl"
             manifest_path = root / "manifest.json"
             rows_path.write_text("".join(json.dumps(row) + "\n" for row in rows))
             manifest_path.write_text(json.dumps(manifest))
-            loaded, _ = load_fit_export(rows_path, manifest_path)
-            self.assertEqual(len(loaded), len(rows))
+            loaded = load_fit_export(rows_path, manifest_path)
+            self.assertEqual(len(loaded.rows), len(rows))
+            expected = [rows, manifest]
+            assert_named_result(self, loaded, tuple(expected))
+            self.assertEqual(loaded.to_wire(), expected)
+            self.assertEqual(json.dumps(loaded.to_wire()), json.dumps(expected))
+            snapshot = load_fit_export_record(rows_path, manifest_path)
+            self.assertEqual(snapshot.to_wire(), expected)
+            self.assertEqual(json.dumps(snapshot.to_wire()), json.dumps(expected))
             rows[0]["split"] = "test"
             manifest["fit_rows_sha256"] = rows_digest(rows)
             rows_path.write_text("".join(json.dumps(row) + "\n" for row in rows))
@@ -108,19 +126,21 @@ class CalibrationContractTest(unittest.TestCase):
             from sklearn.tree import DecisionTreeClassifier  # noqa: F401
         except ImportError:
             self.skipTest("optional offline scikit-learn is absent")
-        rows, manifest, config = synthetic_export()
+        export = synthetic_export()
+        rows, manifest, config = export.rows, export.manifest, export.config
         groups = component_groups(rows)
         self.assertEqual(len(set(groups)), 36)
-        policy, log, tree = fit_policy(rows, manifest, config)
+        fitted = fit_policy(rows, manifest, config)
+        policy, log, tree = fitted.policy, fitted.candidate_log, fitted.tree
         self.assertEqual(log["selected"]["features"], ["edge_ratio"])
         self.assertEqual(len(log["candidates"]), 45)
         self.assertEqual(log["policy_sha256"], policy["sha256"])
         for fold in log["fold_group_sets"]:
             self.assertFalse(set(fold["train"]) & set(fold["held_out"]))
-        repeat_policy, _, _ = fit_policy(rows, manifest, config)
+        repeat_policy = fit_policy(rows, manifest, config).policy
         self.assertEqual(repeat_policy["sha256"], policy["sha256"])
         table = dict.fromkeys(canonical_route_table(), "rapguard")
-        customized, _, _ = fit_policy(rows, manifest, config, routing_table=table)
+        customized = fit_policy(rows, manifest, config, routing_table=table).policy
         self.assertEqual(customized["payload"]["routing_table"], table)
         self.assertEqual(customized["payload"]["classifier"], policy["payload"]["classifier"])
         self.assertEqual(policy["payload"]["routing_table"], canonical_route_table())
@@ -144,6 +164,13 @@ class CalibrationContractTest(unittest.TestCase):
         for point in probes:
             expected = str(tree.predict(np.array([[point[name] for name in selected]], dtype=np.float64))[0])
             self.assertEqual(predict_features(point, policy), expected)
+
+    def test_fit_result_with_tree_is_named(self):
+        tree = object()
+        policy = {"sha256": "a" * 64}
+        log = {"selected": {"depth": 1}}
+        fitted = LegacyFitResult(policy=policy, candidate_log=log, tree=tree)
+        assert_named_result(self, fitted, (policy, log, tree))
 
 
 if __name__ == "__main__":

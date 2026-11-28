@@ -1,7 +1,5 @@
 """Check assigned and covering routes, budget limits, and loading the router by file path."""
 
-from mars_routing import routing as _routing_example
-
 import importlib.util
 import itertools
 import json
@@ -13,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 from mars_routing import routing
+from mars_routing import routing as _routing_example
 from mars_routing.configured_routing import route_with_policy, content_hash
 from mars_routing.policy_tables import build_routing_table
 from mars_routing.route_selection import ROUTE_ORDER, RoutingInfeasibleError, select_covering_route
@@ -52,12 +51,14 @@ class Wave3RoutingTest(unittest.TestCase):
             costs = dict(zip(ROUTE_ORDER, values))
             for required, budget in itertools.product(ROUTE_ORDER, (None, 0., .5, 1.)):
                 table = dict.fromkeys(routing.ROUTING_TABLE, required)
-                args = (routing.AttackType.PATCH, routing.ModelTier.MEDIUM, budget, costs)
+                kwargs = dict(latency_budget=budget, latency_costs=costs, routing_table=table)
+                attack = routing.AttackType.PATCH
+                tier = routing.ModelTier.MEDIUM
                 if budget is not None and costs[required] > budget:
                     with self.assertRaises(RoutingInfeasibleError):
-                        routing.route(*args, routing_table=table)
+                        routing.route(attack, tier, **kwargs)
                 else:
-                    self.assertEqual(routing.route(*args, routing_table=table), required)
+                    self.assertEqual(routing.route(attack, tier, **kwargs), required)
 
     def test_covering_budget_only_admits_the_unconstrained_minimum_7_2_6(self):
         for values in itertools.product((0., 1.), repeat=8):
@@ -82,27 +83,29 @@ class Wave3RoutingTest(unittest.TestCase):
         self.assertEqual(built, {"patch": "adashield"})
         policy = configured("patch", built["patch"])
         image = Image.new("RGB", (16, 16))
-        selected, trace = route_with_policy(image, "medium", policy, latency_budget=3, latency_costs=costs)
-        self.assertEqual(selected, "adashield")
-        self.assertEqual(trace["assigned_route"], "adashield")
-        self.assertEqual(trace["execution_mode"], "assigned")
-        self.assertEqual(trace["latency_budget"], 3)
-        self.assertEqual(trace["latency_profile_sha256"], content_hash(costs))
-        selected, trace = route_with_policy(image, "medium", policy, latency_budget=3,
-                                          latency_costs=costs, execution_mode="covering")
-        self.assertEqual(selected, "adashield+rapguard")
-        self.assertEqual(trace["assigned_route"], "adashield")
+        selected = route_with_policy(image, "medium", policy, latency_budget=3, latency_costs=costs)
+        self.assertEqual(selected.route, "adashield")
+        self.assertEqual(selected.trace["assigned_route"], "adashield")
+        self.assertEqual(selected.trace["execution_mode"], "assigned")
+        self.assertEqual(selected.trace["latency_budget"], 3)
+        self.assertEqual(selected.trace["latency_profile_sha256"], content_hash(costs))
+        selected = route_with_policy(image, "medium", policy, latency_budget=3,
+                                     latency_costs=costs, execution_mode="covering")
+        self.assertEqual(selected.route, "adashield+rapguard")
+        self.assertEqual(selected.trace["assigned_route"], "adashield")
         with self.assertRaises(RoutingInfeasibleError):
             route_with_policy(image, "medium", policy, latency_budget=1, latency_costs=costs)
 
     def test_k_zero_unknown_before_all_priority_rules(self):
         for shape in ((2, 2), (15, 15), (15, 2000), (2000, 15)):
             for value in (0, 127, 255):
-                label, features = routing.classify_attack_type(np.full(shape, value, dtype=np.uint8), thresholds=_routing_example.DEFAULT_THRESHOLDS)
-                self.assertEqual(label, routing.AttackType.UNKNOWN)
-                self.assertEqual((features["cv"], features["mean_var"]), (0., 0.))
+                classification = routing.classify_attack_type(
+                    np.full(shape, value, dtype=np.uint8), thresholds=_routing_example.DEFAULT_THRESHOLDS)
+                self.assertEqual(classification.attack_type, routing.AttackType.UNKNOWN)
+                self.assertEqual((classification.features["cv"], classification.features["mean_var"]), (0., 0.))
         noise = np.random.default_rng(0).integers(0, 256, (15, 2000), dtype=np.uint8)
-        self.assertEqual(routing.classify_attack_type(noise, thresholds=_routing_example.DEFAULT_THRESHOLDS)[0], routing.AttackType.UNKNOWN)
+        self.assertEqual(routing.classify_attack_type(noise, thresholds=_routing_example.DEFAULT_THRESHOLDS).attack_type,
+                         routing.AttackType.UNKNOWN)
 
     def test_official_qwen_ids_are_explicit_aliases(self):
         for name in ("Qwen3-VL-8B", "Qwen3-VL-32B", "Qwen2.5-VL-7B", "Qwen2.5-VL-32B"):
@@ -114,9 +117,9 @@ class Wave3RoutingTest(unittest.TestCase):
         routing.classify_attack_type(np.zeros((16, 16), dtype=np.uint8),
                                      {"edge_threshold": np.float32(.08), "gradient_threshold": np.int64(30)})
         self.assertEqual(routing.route("clean", "medium", np.float32(1), {"none": np.int64(1)}, routing_table=_routing_example.ROUTING_TABLE), "none")
-        _, trace = route_with_policy(Image.new("L", (16, 16)), "medium", configured("clean", "none"),
+        selected = route_with_policy(Image.new("L", (16, 16)), "medium", configured("clean", "none"),
                                      latency_budget=np.float32(1), latency_costs={"none": np.int64(1)})
-        self.assertEqual(json.loads(json.dumps(trace))["latency_budget"], 1.)
+        self.assertEqual(json.loads(json.dumps(selected.trace))["latency_budget"], 1.)
 
 
 if __name__ == "__main__":

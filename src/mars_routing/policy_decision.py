@@ -10,7 +10,6 @@ import numpy as np
 
 from mars_routing._routing_records import AttackType, ModelTier
 from mars_routing.errors import InvalidConfigError
-from mars_routing.helpers.records import PositionalRecord
 from mars_routing.policy_tables import (
     INPUT_TYPES, _row_outcomes, _row_labels, build_routing_table_rows, row_policy_value,
 )
@@ -81,10 +80,13 @@ def _component_folds(components, populations, n_folds, seed) -> list[_ComponentS
     return folds
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class GroupedBootstrapResult(PositionalRecord):
+@dataclass(frozen=True, slots=True)
+class GroupedBootstrapResult:
     lower_bound: float
     rejected_draws: int
+
+    def to_wire(self) -> list[float | int]:
+        return [self.lower_bound, self.rejected_draws]
 
 
 def grouped_bootstrap_lower(differences, populations, components, *, weight,
@@ -202,8 +204,6 @@ def decide_policy(outcomes, predictions, populations, components, *, holdout_com
     bootstrap = grouped_bootstrap_lower(
         difference, held_populations, held_ids, weight=weight, alpha=alpha,
         n_bootstrap=n_bootstrap, seed=seed)
-    if not isinstance(bootstrap, GroupedBootstrapResult):
-        bootstrap = GroupedBootstrapResult(*bootstrap)
     use_table = lower > 0
     return {"decision": DeploymentChoice.TABLE.value if use_table else DeploymentChoice.CONSTANT.value,
             "table": table,
@@ -257,8 +257,6 @@ def describe_policy_oof(outcomes, predictions, populations, components, *, weigh
     bootstrap = grouped_bootstrap_lower(
         difference, populations, components, weight=weight, alpha=alpha,
         n_bootstrap=n_bootstrap, seed=seed)
-    if not isinstance(bootstrap, GroupedBootstrapResult):
-        bootstrap = GroupedBootstrapResult(*bootstrap)
     fitted = data.fit(range(len(values)))
     return {"descriptive_refit_table": fitted.table, "descriptive_refit_constant": fitted.constant,
             "estimate": estimate, "bootstrap_lower_quantile": bootstrap.lower_bound,

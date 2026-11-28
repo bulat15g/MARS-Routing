@@ -1,6 +1,5 @@
 """Check routing input and budget boundaries, feature calculations, and saved-tree validation."""
 
-from mars_routing import routing as _routing_example
 import copy
 import math
 
@@ -12,6 +11,7 @@ from mars_routing import configured_routing as saved
 from mars_routing import policy_tables as tables
 from mars_routing import route_selection as selection
 from mars_routing import routing
+from mars_routing import routing as _routing_example
 from mars_routing.errors import InvalidBudgetError, InvalidConfigError
 from tests.test_configured_routing import leaf_policy
 
@@ -94,31 +94,37 @@ def test_entropy_includes_zero_and_adjacent_uint8_levels():
 
 
 def test_single_pixel_blocks_are_valid_and_have_zero_variance():
-    assert routing.compute_block_variance_cv(
-        np.array([[0, 1], [2, 3]], dtype=np.uint8), block_size=1) == (0.0, 0.0)
+    variance = routing.compute_block_variance_cv(
+        np.array([[0, 1], [2, 3]], dtype=np.uint8), block_size=1)
+    assert variance.cv == 0.0
+    assert variance.mean_var == 0.0
 
 
 def test_design_typography_threshold_on_balanced_96_level_image():
     # Exactly 96 equiprobable levels: H=log2(96), strictly between 6 and 7.
     image = np.random.RandomState(7).permutation(
         np.tile(np.arange(96) * 2, 32)).reshape(32, 96).astype(np.uint8)
-    label, features = routing.classify_attack_type(image, thresholds=_routing_example.DEFAULT_THRESHOLDS)
+    classification = routing.classify_attack_type(image, thresholds=_routing_example.DEFAULT_THRESHOLDS)
+    features = classification.features
     assert features["entropy"] == pytest.approx(math.log2(96))
     assert features["edge_ratio"] > 0.08
-    assert label == routing.AttackType.TYPOGRAPHY
-    assert routing.classify_attack_type(image, {"entropy_threshold": 7.0})[0] != label
+    assert classification.attack_type == routing.AttackType.TYPOGRAPHY
+    assert routing.classify_attack_type(image, {"entropy_threshold": 7.0}).attack_type != classification.attack_type
 
 
 def test_low_edges_do_not_override_high_cv_or_missing_blocks():
     image = np.zeros((32, 32), dtype=np.uint8)
     image[:16, :16] = (np.indices((16, 16)).sum(axis=0) % 2) * 20
-    label, features = routing.classify_attack_type(image, thresholds=_routing_example.DEFAULT_THRESHOLDS)
+    classification = routing.classify_attack_type(image, thresholds=_routing_example.DEFAULT_THRESHOLDS)
+    features = classification.features
     assert features["edge_ratio"] == 0.0
     assert features["mean_var"] == 25.0
     assert features["cv"] == pytest.approx(math.sqrt(3) * 25 / (25 + 1e-6))
-    assert label == routing.AttackType.UNKNOWN
-    assert routing.classify_attack_type(image, {"clean_cv_max": 1.8})[0] == routing.AttackType.CLEAN
-    assert routing.classify_attack_type(np.zeros((15, 32), dtype=np.uint8), thresholds=_routing_example.DEFAULT_THRESHOLDS)[0] == routing.AttackType.UNKNOWN
+    assert classification.attack_type == routing.AttackType.UNKNOWN
+    assert routing.classify_attack_type(image, {"clean_cv_max": 1.8}).attack_type == routing.AttackType.CLEAN
+    small = routing.classify_attack_type(np.zeros((15, 32), dtype=np.uint8),
+                                         thresholds=_routing_example.DEFAULT_THRESHOLDS)
+    assert small.attack_type == routing.AttackType.UNKNOWN
 
 
 def test_saved_policy_uses_fixed_feature_contract_and_one_row_provenance():
@@ -140,7 +146,7 @@ def test_saved_policy_uses_fixed_feature_contract_and_one_row_provenance():
 def test_canonical_policy_json_is_order_independent_and_strict():
     assert saved.canonical_bytes({"b": 1, "a": {"d": 2, "c": "я"}}) == saved.canonical_bytes(
         {"a": {"c": "я", "d": 2}, "b": 1})
-    for bad in (math.nan, math.inf, object()):
+    for bad in [math.nan, math.inf, object()]:
         with pytest.raises(saved.PolicyError):
             saved.canonical_bytes({"a": bad})
     policy = leaf_policy()
@@ -154,12 +160,12 @@ def test_invalid_policy_has_contract_error_and_plain_trace_has_no_budget():
     with pytest.raises(saved.PolicyError):
         saved.route_with_policy(image, "medium", {})
     policy = leaf_policy()
-    route, trace = saved.route_with_policy(image, "medium", policy)
-    assert route == "none"
-    assert set(trace) == {"policy_sha256", "model_tier", "predicted_class",
-                          "selected_features", "features", "route"}
-    _, budget_trace = saved.route_with_policy(
-        image, "medium", policy, latency_budget=0.0, latency_costs={"none": 0.0})
+    selection = saved.route_with_policy(image, "medium", policy)
+    assert selection.route == "none"
+    assert set(selection.trace) == {"policy_sha256", "model_tier", "predicted_class",
+                                    "selected_features", "features", "route"}
+    budget_trace = saved.route_with_policy(
+        image, "medium", policy, latency_budget=0.0, latency_costs={"none": 0.0}).trace
     assert budget_trace["assigned_route"] == "none"
     assert budget_trace["execution_mode"] == "assigned"
     assert budget_trace["latency_budget"] == 0.0
@@ -204,7 +210,7 @@ def split_payload():
 
 def test_saved_tree_equality_and_both_children_are_interpreted():
     policy = saved.make_policy(split_payload())
-    for value, expected in ((0.0, "clean"), (0.5, "clean"), (0.500001, "patch")):
+    for value, expected in {0.0: "clean", 0.5: "clean", 0.500001: "patch"}.items():
         assert saved.predict_features({"edge_ratio": value}, policy) == expected
 
 

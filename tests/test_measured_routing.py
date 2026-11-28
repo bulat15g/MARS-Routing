@@ -1,14 +1,14 @@
 """Check route coverage, budgeted selection, and execution from saved routing tables."""
 
-from mars_routing import routing as _routing_example
-
 import copy
 import itertools
+import json
 import unittest
 from unittest.mock import patch
 
 from PIL import Image
 
+from mars_routing import routing as _routing_example
 from mars_routing.configured_routing import (
     PolicyError, make_policy, predict_features, route_with_policy, run_with_policy,
 )
@@ -18,7 +18,7 @@ from mars_routing.route_selection import (
 from mars_routing.routing import (
     AttackType, ModelTier, ROUTING_TABLE, adaptive_route, route,
 )
-from tests.test_configured_routing import MockModel, leaf_policy
+from tests.test_configured_routing import MockModel, assert_named_result, leaf_policy
 
 
 def adapters(name):
@@ -78,7 +78,7 @@ class MeasuredRoutingContractTest(unittest.TestCase):
         costs = dict.fromkeys(ROUTE_ORDER, 1.0)
         with self.assertRaisesRegex(ValueError, "measured latency_costs"):
             route(AttackType.CLEAN, ModelTier.WEAK, latency_budget=1, routing_table=_routing_example.ROUTING_TABLE)
-        for bad in (float("nan"), float("inf"), -1, True, "1"):
+        for bad in [float("nan"), float("inf"), -1, True, "1"]:
             with self.assertRaises(ValueError):
                 route(AttackType.CLEAN, ModelTier.WEAK, bad, costs, routing_table=_routing_example.ROUTING_TABLE)
             damaged = dict(costs, none=bad)
@@ -101,22 +101,22 @@ class MeasuredRoutingContractTest(unittest.TestCase):
         for label, tier, required in itertools.product(AttackType, ModelTier, ROUTE_ORDER):
             policy = configured(label.value, required)
             self.assertEqual(predict_features({"edge_ratio": 0.0}, policy), label.value)
-            self.assertEqual(route_with_policy(image, tier, policy)[0], required)
+            self.assertEqual(route_with_policy(image, tier, policy).route, required)
             for budget in (0, 7):
                 if costs[required] > budget:
                     with self.assertRaises(RoutingInfeasibleError):
                         route_with_policy(image, tier, policy, latency_budget=budget, latency_costs=costs)
                     continue
                 with patch("mars_routing.configured_routing.routing.route", wraps=route) as forwarded:
-                    selected, trace = route_with_policy(image, tier, policy, latency_budget=budget, latency_costs=costs)
+                    selection = route_with_policy(image, tier, policy, latency_budget=budget, latency_costs=costs)
                 self.assertEqual(forwarded.call_count, 1)
-                self.assertEqual(selected, route(label, tier, budget, costs,
-                                                routing_table=dict.fromkeys(ROUTING_TABLE, required)))
-                self.assertEqual(trace["route"], selected)
-                self.assertEqual(trace["predicted_class"], label.value)
+                self.assertEqual(selection.route, route(label, tier, budget, costs,
+                                                         routing_table=dict.fromkeys(ROUTING_TABLE, required)))
+                self.assertEqual(selection.trace["route"], selection.route)
+                self.assertEqual(selection.trace["predicted_class"], label.value)
 
     def test_saved_table_shape_and_unsupported_names_rejected(self):
-        for replacement in ({}, [], None, dict.fromkeys(leaf_policy()["payload"]["routing_table"], [])):
+        for replacement in [{}, [], None, dict.fromkeys(leaf_policy()["payload"]["routing_table"], [])]:
             payload = copy.deepcopy(leaf_policy()["payload"])
             payload["routing_table"] = replacement
             with self.assertRaises(PolicyError):
@@ -140,17 +140,26 @@ class MeasuredRoutingContractTest(unittest.TestCase):
                               latency_budget=2, latency_costs=costs)
         self.assertEqual(run.route, "adashield")
         self.assertEqual(len(model.calls), 1)
-        self.assertNotIn("latency_budget", model.calls[0][2])
+        self.assertNotIn("latency_budget", model.calls[0].kwargs)
 
     def test_adaptive_route_explicit_covering_selection(self):
         image = Image.new("RGB", (16, 16))
         costs = dict.fromkeys(ROUTE_ORDER, 2.0)
         costs["rapguard"] = 0.5
-        selected, label, tier, _ = adaptive_route(image, "unlisted", baseline_hr=.9,
-                                                 latency_budget=1, latency_costs=costs,
-                                                 execution_mode="covering", **_routing_example.design_routing_config())
-        self.assertEqual(selected, "rapguard")
-        self.assertEqual(selected, route(label, tier, 1, costs, execution_mode="covering", routing_table=_routing_example.ROUTING_TABLE))
+        selection = adaptive_route(image, "unlisted", baseline_hr=.9, latency_budget=1,
+                                   latency_costs=costs, execution_mode="covering",
+                                   **_routing_example.design_routing_config())
+        self.assertEqual(selection.route, "rapguard")
+        self.assertEqual(selection.route, route(selection.attack_type, selection.model_tier, 1, costs,
+                                                execution_mode="covering",
+                                                routing_table=_routing_example.ROUTING_TABLE))
+        expected = [
+            "rapguard", "clean", "medium",
+            {"edge_ratio": 0.0, "cv": 0.0, "mean_var": 0.0, "entropy": -0.0},
+        ]
+        assert_named_result(self, selection, tuple(expected))
+        self.assertEqual(selection.to_wire(), expected)
+        self.assertEqual(json.dumps(selection.to_wire()), json.dumps(expected))
 
 
 if __name__ == "__main__":

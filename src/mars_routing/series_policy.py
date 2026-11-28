@@ -14,7 +14,7 @@ from typing import Any
 from PIL import Image
 
 from mars_routing import routing
-from mars_routing._routing_records import AttackClassification, RoutingTable, RoutingThresholds, SavedRoute
+from mars_routing._routing_records import RoutingTable, RoutingThresholds, SavedRoute
 from mars_routing.configured_routing import ConfiguredRun
 from mars_routing.defenses import build_defense_pipeline
 from mars_routing.errors import InvalidConfigError, InvalidInputError, InvalidProfileError, PipelinePhaseError
@@ -127,9 +127,7 @@ def route_series(image, model_tier, policy: SeriesPolicy | dict[str, Any] | None
         tier = routing.ModelTier(model_tier)
     except (ValueError, TypeError) as exc:
         raise InvalidProfileError("invalid series model tier") from exc
-    classification = AttackClassification.from_result(
-        routing.classify_attack_type(image, thresholds=policy.thresholds)
-    )
+    classification = routing.classify_attack_type(image, thresholds=policy.thresholds)
     name = routing.route(
         classification.attack_type, tier, routing_table=policy.routing_table,
         latency_budget=latency_budget, latency_costs=latency_costs,
@@ -148,9 +146,9 @@ def run_series(image, text, model, model_tier, policy: SeriesPolicy | dict[str, 
     """Route and execute with measured adapters using the supplied model.
     See docs/policies.md#archived-series.
     """
-    selection = SavedRoute.from_result(route_series(
+    selection = route_series(
         image, model_tier, policy, latency_budget=latency_budget, latency_costs=latency_costs,
-    ))
+    )
     config = getattr(model, "config", None)
     if config is not None and getattr(config, "prompt_policy", None) != "series_2026_09_05":
         raise InvalidConfigError("run_series requires model prompt_policy='series_2026_09_05'")

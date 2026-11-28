@@ -311,9 +311,10 @@ def probes(mid, tmp_path):
         block[128:190] = 90
         block[190:] = 89
         gray[:16, :16] = block.reshape(16, 16)
-        label, features = r.classify_attack_type(gray, thresholds=_routing_example.DEFAULT_THRESHOLDS)
+        classification = r.classify_attack_type(gray, thresholds=_routing_example.DEFAULT_THRESHOLDS)
+        features = classification.features
         assert 500 < features['mean_var'] < 501 and features['cv'] > 1.5
-        assert label == r.AttackType.PATCH
+        assert classification.attack_type == r.AttackType.PATCH
         return
     if mid == 'M0630':
         raises(

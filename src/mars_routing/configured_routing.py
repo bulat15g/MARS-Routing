@@ -15,7 +15,7 @@ from PIL import Image
 
 from mars_routing import routing
 from mars_routing._routing_records import (
-    AttackClassification, AttackType, FeatureParams, FitScore, ModelTier,
+    AttackType, FeatureParams, FitScore, ModelTier,
     RoutingCell, RoutingTable, RoutingThresholds, SavedRoute,
 )
 from mars_routing.defenses import build_defense_pipeline
@@ -402,15 +402,14 @@ def route_with_policy(
     thresholds = RoutingThresholds(**{**routing.DEFAULT_THRESHOLDS,
                                       "gradient_threshold": params.gradient_threshold,
                                       "block_size": params.block_size})
-    features = AttackClassification.from_result(
-        routing.classify_attack_type(image, thresholds=thresholds)
-    ).features
+    features = routing.classify_attack_type(image, thresholds=thresholds).features
     if set(features) != set(FEATURES):
         raise PolicyError("normative extractor returned an unexpected feature set")
     for name, value in features.items():
         _finite_number(value, name)
     attack_class = predict_features(features, policy)
-    classification, profile = routing.AttackType(attack_class), routing.ModelTier(tier)
+    classification = routing.AttackType(attack_class)
+    profile = routing.ModelTier(tier)
     route_name = routing.route(
         classification, profile,
         latency_budget=latency_budget, latency_costs=latency_costs,
@@ -461,11 +460,11 @@ def run_with_policy(
     """Select and execute a saved-policy route, returning the traced result.
     See docs/policies.md#saved-policy-execution.
     """
-    selection = SavedRoute.from_result(route_with_policy(
+    selection = route_with_policy(
         image, model_tier, policy,
         latency_budget=latency_budget, latency_costs=latency_costs,
         execution_mode=execution_mode,
-    ))
+    )
     pipeline = build_defense_pipeline(
         selection.route, model, seed=seed, defense_overrides=defense_overrides,
         implementation=implementation,

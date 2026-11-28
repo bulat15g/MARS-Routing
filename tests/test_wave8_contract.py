@@ -42,7 +42,7 @@ def test_series_requires_explicit_configuration():
 
 
 def test_descriptive_api_never_returns_deployment_choice():
-    value = describe_policy_oof(*test_wave5_contract.DecidePolicyTest().fixture(True), n_bootstrap=9)
+    value = describe_policy_oof(**test_wave5_contract.DecidePolicyTest().fixture(True), n_bootstrap=9)
     assert not {'decision', 'selected', 'deployment_table', 'reason'} & value.keys()
 
 

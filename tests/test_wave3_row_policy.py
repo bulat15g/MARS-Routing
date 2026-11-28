@@ -174,7 +174,7 @@ class RowPolicyContractTest(unittest.TestCase):
         for rows in invalid:
             with self.assertRaises(ValueError):
                 policies.build_routing_table_rows(rows, ["clean"] * len(rows))
-        for predictions in ([], ["unavailable"], ["clean", "patch"], "clean"):
+        for predictions in [[], ["unavailable"], ["clean", "patch"], "clean"]:
             with self.assertRaises(ValueError):
                 policies.build_routing_table_rows(valid, predictions)
         for weights in ([0.], [-1.], [float("inf")], [], [1., 2.]):
@@ -194,11 +194,14 @@ class RowPolicyContractTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             policies.estimate_regret_matrix({"clean": "none"}, valid * 2,
                                             ["clean", "patch"], weights=[1., 0.])
-        for c, k in [({"clean": {"clean": .5}}, {"clean": {"clean": 0.}}),
-                     ({"clean": {"clean": 1.}}, {"clean": {"clean": -1.}}),
-                     ({"clean": {"clean": 1.}}, {"clean": {"patch": 0.}})]:
+        invalid_regret = [
+            dict(confusion={"clean": {"clean": .5}}, regret={"clean": {"clean": 0.}}),
+            dict(confusion={"clean": {"clean": 1.}}, regret={"clean": {"clean": -1.}}),
+            dict(confusion={"clean": {"clean": 1.}}, regret={"clean": {"patch": 0.}}),
+        ]
+        for args in invalid_regret:
             with self.assertRaises(ValueError):
-                policies.regret_score(c, k)
+                policies.regret_score(**args)
 
     def test_probability_mass_tolerance_is_not_one_part_in_a_thousand(self):
         # Review mutation M28: loose relative tolerance accepts these rows.

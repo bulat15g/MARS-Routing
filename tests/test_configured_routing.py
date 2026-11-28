@@ -2,16 +2,16 @@
 
 import copy
 import unittest
-from software.mars.src.errors import InvalidInputError, InvalidProfileError
+from mars_routing.errors import InvalidInputError, InvalidProfileError
 
 import numpy as np
 from PIL import Image
 
-from software.mars.src.configured_routing import (
+from mars_routing.configured_routing import (
     PARAMS, PolicyError, canonical_route_table, make_policy,
     predict_features, route_with_policy, run_with_policy, validate_policy,
 )
-from software.mars.src.models import GenerationOutput
+from mars_routing.models import GenerationOutput
 
 
 def leaf_policy(label="clean"):

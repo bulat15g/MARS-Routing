@@ -23,7 +23,7 @@ def main():
 
     from PIL import Image
     from transformers import AutoTokenizer
-    from software.mars.src.models import MODEL_REGISTRY, ModelConfig, VLLMModel
+    from mars_routing.models import MODEL_REGISTRY, ModelConfig, VLLMModel
 
     reference = json.loads(args.reference_json.read_text())
     results = {}

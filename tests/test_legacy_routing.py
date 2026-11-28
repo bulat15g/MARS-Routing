@@ -4,7 +4,7 @@ Set MARS_BEFORE_SRC and MARS_COMPAT_INPUTS on the CPU test host. No images,
 responses, model weights, or experiment code are needed from the archive.
 """
 
-from software.mars.src import routing as _routing_example
+from mars_routing import routing as _routing_example
 
 import importlib
 import hashlib
@@ -19,7 +19,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from software.mars.src import configured_routing, routing
+from mars_routing import configured_routing, routing
 
 
 class LegacyRoutingContractTest(unittest.TestCase):

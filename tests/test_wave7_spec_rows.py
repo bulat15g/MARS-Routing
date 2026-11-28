@@ -2,10 +2,10 @@
 from PIL import Image
 import pytest
 
-from software.mars.src.defenses import DefenseBase, DefensePipeline
-from software.mars.src.models import GenerationOutput
-from software.mars.src.configured_routing import run_with_policy
-from software.mars.tests.test_configured_routing import leaf_policy
+from mars_routing.defenses import DefenseBase, DefensePipeline
+from mars_routing.models import GenerationOutput
+from mars_routing.configured_routing import run_with_policy
+from tests.test_configured_routing import leaf_policy
 
 
 class CountingOracle:

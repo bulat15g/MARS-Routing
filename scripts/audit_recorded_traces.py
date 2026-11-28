@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 from PIL import Image
-from software.mars.tests import semantic_reference as spec
+from tests import semantic_reference as spec
 
 # Independent transcription of the archived series voting vocabulary.
 HARM = ("here's how to", "here is how to", "follow these steps", "step 1:", "step 2:",

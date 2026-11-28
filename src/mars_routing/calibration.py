@@ -15,11 +15,11 @@ from typing import Any
 
 import numpy as np
 
-from .configured_routing import (
+from mars_routing.configured_routing import (
     FEATURES, PARAMS, PolicyError, canonical_bytes, canonical_route_table,
     make_policy, valid_feature_params,
 )
-from .route_selection import ROUTE_ORDER
+from mars_routing.route_selection import ROUTE_ORDER
 
 CONFIG_SCHEMA = "mars-fit-config-1"
 EXPORT_SCHEMA = "mars-fit-export-1"
@@ -248,7 +248,7 @@ def fit_policy(
         paired = [outcomes[row["sample_id"]] for row in rows]
         # Validate rectangular finite outcomes before importing sklearn or
         # starting the classifier search, including unavailable table routes.
-        from .policy_tables import estimate_regret_matrix
+        from mars_routing.policy_tables import estimate_regret_matrix
         try:
             estimate_regret_matrix(decision_table, paired, [row["label"] for row in rows])
         except (TypeError, ValueError) as exc:
@@ -295,7 +295,7 @@ def fit_policy(
                     selected_score = f1 - attack_to_clean
                     extra_score = {}
                     if paired is not None:
-                        from .policy_tables import (
+                        from mars_routing.policy_tables import (
                             estimate_confusion, estimate_regret_matrix, regret_score,
                         )
                         true_types = [str(value) for value in labels[held_out]]

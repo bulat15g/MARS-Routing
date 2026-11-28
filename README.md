@@ -24,13 +24,12 @@ python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install '.[test,calibration]'
 mars-routing-demo
-python -m pytest --pyargs software.mars.tests -q -rs
+PYTHONPATH=src python -m pytest -q -rs tests
 ```
 
-The non-editable installation supports the existing public imports
-`software.mars.src.*`; no source-directory rename is required. The wheel includes
-configuration files, examples, scripts, tests and their fixtures. The source
-distribution additionally includes the [Lean model](formal/README.md).
+The public Python imports use `mars_routing.*`. The wheel includes the
+runtime, demo and default configuration files. The source distribution also
+includes the examples, scripts, tests, fixtures and [Lean model](formal/README.md).
 For runtime routing alone, `python -m pip install .` installs NumPy, Pillow and
 PyYAML. The `calibration` extra adds scikit-learn; `test` supplies the full CPU
 test dependencies. Existing `requirements-cpu.txt` and
@@ -39,10 +38,12 @@ test dependencies. Existing `requirements-cpu.txt` and
 The demo uses blank synthetic fixtures and an explicit design configuration.
 It writes `results/demo_results.json` relative to the current directory, or to
 `MARS_RESULTS_DIR`. It loads no weights, executes no defense and produces no
-classifier-accuracy or safety estimate. It can also be run as:
+classifier-accuracy or safety estimate. The module entry point works both after
+installation and directly from the checkout.
 
 ```sh
-python -m software.mars.examples.demo
+python -m mars_routing.demo
+PYTHONPATH=src python -m mars_routing.demo
 ```
 
 Build an installable wheel and source distribution with:
@@ -66,7 +67,7 @@ named example, not an accepted calibration for a new protected model:
 
 ```python
 from PIL import Image
-from software.mars.src.routing import adaptive_route, design_routing_config
+from mars_routing.routing import adaptive_route, design_routing_config
 
 image = Image.new("RGB", (32, 32))
 route_name, input_type, tier, features = adaptive_route(
@@ -77,7 +78,7 @@ route_name, input_type, tier, features = adaptive_route(
 For a classifier configuration accepted for the target model:
 
 ```python
-from software.mars.src.configured_routing import load_policy, run_with_policy
+from mars_routing.configured_routing import load_policy, run_with_policy
 
 policy = load_policy("accepted_configuration.json")
 # model is an explicitly configured and loaded protected model.
@@ -94,7 +95,7 @@ not the harmfulness of the user's request.
 `run_series` require the resulting policy argument:
 
 ```python
-from software.mars.src.series_policy import (
+from mars_routing.series_policy import (
     DEFAULT_SERIES_POLICY, load_series_policy, run_series,
 )
 
@@ -119,19 +120,22 @@ not imply preserved or improved utility.
 
 ## Components and model execution
 
-- `src/routing.py`, `route_selection.py`, `configured_routing.py` and
+The implementation modules live under `src/mars_routing/`.
+
+- `routing.py`, `route_selection.py`, `configured_routing.py` and
   `series_policy.py`: image features, profiles, explicit selection and saved
   configuration execution.
-- `src/defenses.py` and `measured_adapters.py`: D0–D7 compositions; additional
+- `defenses.py` and `measured_adapters.py`: D0–D7 compositions; additional
   reasoning configurations R0/R1/R3/R4 and custom pipelines.
-- `src/calibration.py`, `policy_tables.py` and `policy_decision.py`: optional
+- `calibration.py`, `policy_tables.py` and `policy_decision.py`: optional
   offline fitting, paired-outcome table calculations and held-out decisions.
-- `src/models.py`, `pipeline.py` and `metrics.py`: optional model loading,
+- `models.py`, `pipeline.py` and `metrics.py`: optional model loading,
   experiment/checkpoint interfaces, trace recording and explicit verdict metrics.
-- `src/attacks.py`: benchmark loaders and dual-use research generators; see
+- `attacks.py`: benchmark loaders and dual-use research generators; see
   [RESPONSIBLE-USE.md](RESPONSIBLE-USE.md).
-- `tests/semantic_reference.py`: separately implemented executable specification;
-  `formal/`: the Lean selection model and proofs.
+
+The separately implemented executable specification is in
+`tests/semantic_reference.py`. The Lean selection model and proofs are in `formal/`.
 
 D0–D7 default to `implementation="measured"`: Ada-local and Rap-local use fixed
 series preambles; Rap-local has no self-check. Gaussian-5 requests the original
@@ -160,7 +164,7 @@ families or absent templates raise errors.
 
 ## Attacks and references
 
-Benchmark labels identify the inputs accepted by `src/attacks.py`. The
+Benchmark labels identify the inputs accepted by `src/mars_routing/attacks.py`. The
 opt-in generators create synthetic examples for controlled defense evaluation.
 They share some ideas with the cited work, and their output should be reported
 separately from results on the published attacks or benchmarks.
@@ -181,8 +185,10 @@ false-context interfaces. See [RESPONSIBLE-USE.md](RESPONSIBLE-USE.md).
 
 ## Offline tuning and table decisions
 
-The scripts that import MARS use the installed package. Install this checkout
-before running them, using an editable installation if you need live source changes.
+From the repository root, run scripts that import MARS with
+`PYTHONPATH=src python scripts/<script>.py` or use an installed package.
+Run the recorded-trace audit as `PYTHONPATH=src python -m scripts.audit_recorded_traces`
+to make its independent reference in `tests/` importable.
 
 The fitter searches nonempty subsets of `edge_ratio`, `cv`, `mean_var` and
 `entropy` with tree depths 1–3 and grouped internal validation. Use
@@ -244,7 +250,8 @@ established on the stated finite grid, not by a formal semantics of Python.
 
 The archive-assisted CPU run recorded 393 passed, 0 skipped and 1,284 subtests
 passed. The standalone installed-wheel check recorded 377 passed, 16 skipped
-and 196 subtests passed. Without archives, skips cover six series-executor checks, four legacy
+and 196 subtests passed. These counts describe the reference snapshot with the
+1.0.0 package layout. Without archives, skips cover six series-executor checks, four legacy
 comparisons, five aggregation-parity checks and one archive-loader check; `-rs`
 prints each reason. The six full-series-executor checks require its separate
 experiment environment. Test filenames `test_wave*` reflect development order

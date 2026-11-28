@@ -4,11 +4,11 @@ import copy
 import itertools
 import unittest
 
-from software.mars.src.policy_tables import (
+from mars_routing.policy_tables import (
     best_constant_route, build_routing_table, expected_policy_value,
     oracle_value, worst_case_value,
 )
-from software.mars.src.route_selection import ROUTE_ORDER, RoutingInfeasibleError, select_covering_route
+from mars_routing.route_selection import ROUTE_ORDER, RoutingInfeasibleError, select_covering_route
 
 
 class PolicyTablesContractTest(unittest.TestCase):

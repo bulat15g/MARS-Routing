@@ -1,8 +1,8 @@
 """Finite domains: index counts, exact call arguments, and infinite tape quotient."""
 import json
 from itertools import product
-from software.mars.tests import semantic_reference as spec
-from software.mars.tests import test_wave7_semantics as w7
+from tests import semantic_reference as spec
+from tests import test_wave7_semantics as w7
 
 
 def infinite_tape_key(tape):

@@ -4,9 +4,9 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from .policy_tables import (INPUT_TYPES, _row_outcomes, _row_labels, build_routing_table_rows,
+from mars_routing.policy_tables import (INPUT_TYPES, _row_outcomes, _row_labels, build_routing_table_rows,
                             row_policy_value)
-from .route_selection import ROUTE_ORDER, feasible_routes, finite_number
+from mars_routing.route_selection import ROUTE_ORDER, feasible_routes, finite_number
 
 
 def _population_weights(populations, weight, multiplicities=None):
@@ -234,8 +234,8 @@ def deployment_routing_table(decision, tiers):
     those labels. This helper neither fits outcomes nor changes the decision.
     """
     from collections.abc import Mapping
-    from .errors import InvalidConfigError
-    from .routing import AttackType, ModelTier
+    from mars_routing.errors import InvalidConfigError
+    from mars_routing.routing import AttackType, ModelTier
     try:
         labels = tuple(ModelTier(tier) for tier in tiers)
     except (TypeError, ValueError) as exc:

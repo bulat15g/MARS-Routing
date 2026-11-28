@@ -2,10 +2,10 @@
 import inspect
 import pytest
 from PIL import Image
-from software.mars.src import routing
-from software.mars.src.errors import InvalidConfigError
-from software.mars.src.policy_decision import decide_policy
-from software.mars.src.series_policy import route_series
+from mars_routing import routing
+from mars_routing.errors import InvalidConfigError
+from mars_routing.policy_decision import decide_policy
+from mars_routing.series_policy import route_series
 
 
 def test_decision_requires_frozen_holdout_argument():
@@ -28,8 +28,8 @@ def test_series_requires_explicit_configuration():
 
 
 def test_descriptive_api_never_returns_deployment_choice():
-    from software.mars.src.policy_decision import describe_policy_oof
-    from software.mars.tests.test_wave5_contract import DecidePolicyTest
+    from mars_routing.policy_decision import describe_policy_oof
+    from tests.test_wave5_contract import DecidePolicyTest
     value = describe_policy_oof(*DecidePolicyTest().fixture(True), n_bootstrap=9)
     assert not {'decision', 'selected', 'deployment_table', 'reason'} & value.keys()
 
@@ -54,7 +54,7 @@ def test_decision_negative_domains(field, value):
 
 
 def test_split_and_bootstrap_failure_paths():
-    from software.mars.src.policy_decision import _component_folds, grouped_bootstrap_lower
+    from mars_routing.policy_decision import _component_folds, grouped_bootstrap_lower
     with pytest.raises(ValueError, match='fewer independent'):
         _component_folds(['a'], ['harmful'], 2, 1)
     # Helper boundary n_folds=1 leaves an empty training complement;
@@ -76,7 +76,7 @@ def rehash_series(value):
 
 @pytest.mark.parametrize('damage', ['schema', 'json', 'hash', 'thresholds', 'table', 'route'])
 def test_series_negative_configuration(damage):
-    from software.mars.src.series_policy import load_series_policy, DEFAULT_SERIES_POLICY, validate_series_policy
+    from mars_routing.series_policy import load_series_policy, DEFAULT_SERIES_POLICY, validate_series_policy
     value = load_series_policy(DEFAULT_SERIES_POLICY)
     if damage == 'schema': value['schema_version'] = 2
     elif damage == 'json': value['extra'] = float('nan')
@@ -89,9 +89,9 @@ def test_series_negative_configuration(damage):
 
 def test_series_loader_and_runtime_errors(tmp_path):
     from types import SimpleNamespace
-    from software.mars.src.series_policy import load_series_policy, DEFAULT_SERIES_POLICY, run_series
-    from software.mars.src.errors import InvalidInputError, InvalidProfileError, GenerationError
-    from software.mars.tests.test_configured_routing import MockModel
+    from mars_routing.series_policy import load_series_policy, DEFAULT_SERIES_POLICY, run_series
+    from mars_routing.errors import InvalidInputError, InvalidProfileError, GenerationError
+    from tests.test_configured_routing import MockModel
     for path in [tmp_path/'missing', tmp_path/'bad.json']:
         if path.name == 'bad.json': path.write_text('{')
         with pytest.raises(InvalidConfigError): load_series_policy(path)
@@ -112,7 +112,7 @@ def test_series_loader_and_runtime_errors(tmp_path):
 
 
 def test_weight_revision_metadata(tmp_path):
-    from software.mars.src.pipeline import weight_revision
+    from mars_routing.pipeline import weight_revision
     assert weight_revision({'revision': 'r1'}) == {'value': 'r1', 'source': 'revision'}
     assert weight_revision({})['value'] is None
     snapshot = tmp_path/'snapshots'/'abc123'; snapshot.mkdir(parents=True)
@@ -123,7 +123,7 @@ def test_weight_revision_metadata(tmp_path):
 
 def test_context_manifest_records_revision_and_separates_weight_snapshots(tmp_path):
     import json
-    from software.mars.tests.test_wave6_runner_contract import runner_at
+    from tests.test_wave6_runner_contract import runner_at
     runner = runner_at(tmp_path/'run')
     runner.config['models']['m']['weights_revision'] = 'snapshot-r1'
     first = runner.run_single('m', 'D0', 'bench', 7)

@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 
-from software.mars.src.calibration import fit_policy, load_fit_export
+from mars_routing.calibration import fit_policy, load_fit_export
 
 
 def main() -> None:

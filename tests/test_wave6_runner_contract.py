@@ -11,10 +11,10 @@ from unittest.mock import Mock, patch
 import pytest
 from PIL import Image
 
-from software.mars.src import pipeline as execution
-from software.mars.src.attacks import AttackSample
-from software.mars.src.metrics import SampleResult
-from software.mars.src.models import GenerationOutput
+from mars_routing import pipeline as execution
+from mars_routing.attacks import AttackSample
+from mars_routing.metrics import SampleResult
+from mars_routing.models import GenerationOutput
 
 
 def sample(identifier="sample"):
@@ -76,7 +76,7 @@ def test_model_default_context_length_is_forwarded_without_loading_a_backend(tmp
     runner = runner_at(tmp_path / "run")
     del runner._get_model
     runner._loaded_models = {}
-    with patch("software.mars.src.models.VLLMModel") as backend:
+    with patch("mars_routing.models.VLLMModel") as backend:
         first = runner._get_model("m")
         assert runner._get_model("m") is first
     backend.assert_called_once()

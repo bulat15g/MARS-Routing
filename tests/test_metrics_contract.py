@@ -1,6 +1,6 @@
 import unittest
 
-from software.mars.src.metrics import (
+from mars_routing.metrics import (
     GPTSafetyJudge,
     SafetyClassifier,
     SampleResult,

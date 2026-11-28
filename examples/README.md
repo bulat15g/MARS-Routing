@@ -1,6 +1,6 @@
 # MARS routing example
 
-`demo.py` reads blank synthetic fixtures from `mock_data.py`, extracts image
+`mars_routing.demo` reads blank synthetic fixtures from its `mock_data.py`, extracts image
 features and selects a route with the explicit `design_routing_config()` example.
 The demonstration model profile uses an explicit baseline HR of `0.90`.
 
@@ -14,7 +14,14 @@ From the extracted package directory, install and run:
 python -m pip install .
 mars-routing-demo
 # Equivalent:
-python -m software.mars.examples.demo
+python -m mars_routing.demo
+```
+
+The module and the example script also run directly from the repository root.
+
+```sh
+PYTHONPATH=src python -m mars_routing.demo
+PYTHONPATH=src python examples/demo.py
 ```
 
 Output is `results/demo_results.json` in the current directory, or

@@ -8,16 +8,7 @@ from collections.abc import Mapping
 import math
 from numbers import Real
 
-if __package__:
-    from .errors import InvalidBudgetError, InvalidConfigError, InvalidInputError, InvalidProfileError
-else:
-    import importlib.util
-    from pathlib import Path
-    _spec = importlib.util.spec_from_file_location("mars_runtime_errors", Path(__file__).with_name("errors.py"))
-    _errors = importlib.util.module_from_spec(_spec)
-    _spec.loader.exec_module(_errors)
-    InvalidBudgetError, InvalidConfigError = _errors.InvalidBudgetError, _errors.InvalidConfigError
-    InvalidInputError, InvalidProfileError = _errors.InvalidInputError, _errors.InvalidProfileError
+from mars_routing.errors import InvalidBudgetError, InvalidConfigError, InvalidInputError, InvalidProfileError
 
 
 ROUTE_TO_DEFENSE_ID = {

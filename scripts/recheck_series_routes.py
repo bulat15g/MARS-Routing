@@ -3,7 +3,7 @@
 import argparse,json
 from pathlib import Path
 from PIL import Image
-from software.mars.src.series_policy import load_series_policy, DEFAULT_SERIES_POLICY, route_series
+from mars_routing.series_policy import load_series_policy, DEFAULT_SERIES_POLICY, route_series
 
 
 def main():

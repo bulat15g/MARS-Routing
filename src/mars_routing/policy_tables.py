@@ -13,7 +13,7 @@ The *_rows / row_* functions instead use the paired input-by-route matrix.
 from collections.abc import Mapping, Sequence
 import math
 
-from .route_selection import ROUTE_ORDER, feasible_routes, finite_number
+from mars_routing.route_selection import ROUTE_ORDER, feasible_routes, finite_number
 
 
 INPUT_TYPES = frozenset({"typography", "patch", "clean", "unknown"})

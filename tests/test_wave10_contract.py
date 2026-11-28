@@ -5,13 +5,13 @@ import inspect
 from pathlib import Path
 import pytest
 from PIL import Image
-from software.mars.src import routing
-from software.mars.src.errors import InvalidConfigError, InvalidInputError, InvalidProfileError, InvalidBudgetError
-from software.mars.src.policy_decision import decide_policy, describe_policy_oof
-from software.mars.src.series_policy import route_series, run_series, load_series_policy, DEFAULT_SERIES_POLICY
-from software.mars.src.defenses import build_defense_pipeline
-from software.mars.tests import semantic_reference as spec
-from software.mars.tests.test_wave7_semantics import TapeOracle, assert_trace, fixtures, implementation_select
+from mars_routing import routing
+from mars_routing.errors import InvalidConfigError, InvalidInputError, InvalidProfileError, InvalidBudgetError
+from mars_routing.policy_decision import decide_policy, describe_policy_oof
+from mars_routing.series_policy import route_series, run_series, load_series_policy, DEFAULT_SERIES_POLICY
+from mars_routing.defenses import build_defense_pipeline
+from tests import semantic_reference as spec
+from tests.test_wave7_semantics import TapeOracle, assert_trace, fixtures, implementation_select
 
 
 def policy_fixture(invert=False,groups=13):
@@ -42,7 +42,7 @@ def test_oof_names_separate_description_from_deployment():
 
 @pytest.mark.parametrize('kind',['constant','table'])
 def test_deployment_decision_to_route_to_execution(kind):
-    from software.mars.src.policy_decision import deployment_routing_table
+    from mars_routing.policy_decision import deployment_routing_table
     groups=121 if kind=='table' else 13
     result=decide_policy(*policy_fixture(groups=groups),holdout_components=[f'g{g}' for g in range(1,groups)],n_bootstrap=9)
     assert result['decision']==kind
@@ -110,7 +110,7 @@ def test_same_pipeline_resets_request_state_and_hashes_responses(profile):
 
 
 def test_pipeline_has_no_unreachable_experiment_bodies():
-    from software.mars.src import pipeline
+    from mars_routing import pipeline
     tree=ast.parse(Path(pipeline.__file__).read_text())
     dead=[]
     for node in ast.walk(tree):
@@ -130,7 +130,7 @@ def test_trace_audit_names_response_evidence():
 
 @pytest.mark.parametrize('tiers',[None,[],['medium'],['strong','medium','medium'],['strong','medium','invalid']])
 def test_deployment_rejects_invalid_tiers(tiers):
-    from software.mars.src.policy_decision import deployment_routing_table
+    from mars_routing.policy_decision import deployment_routing_table
     result=decide_policy(*policy_fixture(),holdout_components=['g1'],n_bootstrap=1)
     with pytest.raises(InvalidConfigError): deployment_routing_table(result,tiers)
 

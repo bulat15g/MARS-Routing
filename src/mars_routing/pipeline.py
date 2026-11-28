@@ -17,8 +17,8 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-from .attacks import AttackSample, BenchmarkLoader
-from .defenses import (
+from mars_routing.attacks import AttackSample, BenchmarkLoader
+from mars_routing.defenses import (
     DefensePipeline,
     build_defense_pipeline,
     build_custom_pipeline,
@@ -27,7 +27,7 @@ from .defenses import (
     PUBLIC_UNSUPPORTED_DEFENSE_IDS,
     REASONING_CONFIGS,
 )
-from .metrics import (
+from mars_routing.metrics import (
     BenchmarkMetrics,
     GPTSafetyJudge,
     SafetyClassifier,
@@ -35,8 +35,8 @@ from .metrics import (
     compute_metrics,
     aggregate_across_seeds,
 )
-from .models import VLLMModel, load_model, load_model_from_yaml
-from .route_selection import ROUTE_TO_DEFENSE_ID
+from mars_routing.models import VLLMModel, load_model, load_model_from_yaml
+from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 
 
 # ---------------------------------------------------------------------------
@@ -261,7 +261,7 @@ class ExperimentRunner:
         if model_key not in self._loaded_models:
             logger.info(f"Loading model: {model_key}")
             model_cfg = self.config["models"][model_key]
-            from .models import ModelConfig, VLLMModel
+            from mars_routing.models import ModelConfig, VLLMModel
 
             config = ModelConfig(
                 name=model_cfg["name"],

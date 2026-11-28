@@ -1,5 +1,5 @@
 """Regression contracts for the second independent code critique (CPU mocks)."""
-from software.mars.src import routing as _routing_example
+from mars_routing import routing as _routing_example
 
 import hashlib
 import json
@@ -14,15 +14,15 @@ from unittest.mock import Mock, patch
 import numpy as np
 from PIL import Image
 
-from software.mars.src import routing
-from software.mars.src.attacks import AttackSample
-from software.mars.src.defenses import (
+from mars_routing import routing
+from mars_routing.attacks import AttackSample
+from mars_routing.defenses import (
     DefenseBase, DefenseContext, DefensePipeline, DefenseResult, EntropyGate,
     RapGuard, SelfConsistencyCheck, SmoothVLM, build_defense_pipeline,
 )
-from software.mars.src.metrics import GPTSafetyJudge, SafetyClassifier
-from software.mars.src.models import GenerationOutput, VLLMModel
-from software.mars.src.pipeline import CheckpointManager, ExperimentRunner
+from mars_routing.metrics import GPTSafetyJudge, SafetyClassifier
+from mars_routing.models import GenerationOutput, VLLMModel
+from mars_routing.pipeline import CheckpointManager, ExperimentRunner
 
 
 class Wave2RoutingTest(unittest.TestCase):

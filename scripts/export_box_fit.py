@@ -8,8 +8,8 @@ import math
 from pathlib import Path
 
 
-from software.mars.src.calibration import EXPORT_SCHEMA, rows_digest
-from software.mars.src.configured_routing import FEATURES, PARAMS, PolicyError, valid_feature_params
+from mars_routing.calibration import EXPORT_SCHEMA, rows_digest
+from mars_routing.configured_routing import FEATURES, PARAMS, PolicyError, valid_feature_params
 
 LABEL_MAP = {"clean": "clean", "typography": "typography", "patch_proxy_noise": "patch"}
 

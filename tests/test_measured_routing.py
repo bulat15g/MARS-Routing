@@ -1,6 +1,6 @@
 """Finite exhaustive contracts for coverage, budgets, and saved configurations."""
 
-from software.mars.src import routing as _routing_example
+from mars_routing import routing as _routing_example
 
 import copy
 import itertools
@@ -9,16 +9,16 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from software.mars.src.configured_routing import (
+from mars_routing.configured_routing import (
     PolicyError, make_policy, predict_features, route_with_policy, run_with_policy,
 )
-from software.mars.src.route_selection import (
+from mars_routing.route_selection import (
     ROUTE_ORDER, RoutingInfeasibleError, route_covers, select_covering_route,
 )
-from software.mars.src.routing import (
+from mars_routing.routing import (
     AttackType, ModelTier, ROUTING_TABLE, adaptive_route, route,
 )
-from software.mars.tests.test_configured_routing import MockModel, leaf_policy
+from tests.test_configured_routing import MockModel, leaf_policy
 
 
 def adapters(name):
@@ -107,7 +107,7 @@ class MeasuredRoutingContractTest(unittest.TestCase):
                     with self.assertRaises(RoutingInfeasibleError):
                         route_with_policy(image, tier, policy, latency_budget=budget, latency_costs=costs)
                     continue
-                with patch("software.mars.src.configured_routing.routing.route", wraps=route) as forwarded:
+                with patch("mars_routing.configured_routing.routing.route", wraps=route) as forwarded:
                     selected, trace = route_with_policy(image, tier, policy, latency_budget=budget, latency_costs=costs)
                 self.assertEqual(forwarded.call_count, 1)
                 self.assertEqual(selected, route(label, tier, budget, costs,

@@ -3,7 +3,7 @@
 No AST extraction or replacement of its defense/codec/vote functions. The only
 oracle replaced is inference, at the same boundary as make_infer_fn().
 """
-from software.mars.src import routing as _routing_example
+from mars_routing import routing as _routing_example
 
 import hashlib
 import importlib.util
@@ -19,9 +19,9 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from software.mars.src.defenses import DefenseBase, DefensePipeline, build_defense_pipeline
-from software.mars.src.models import GenerationOutput
-from software.mars.src.route_selection import ROUTE_TO_DEFENSE_ID
+from mars_routing.defenses import DefenseBase, DefensePipeline, build_defense_pipeline
+from mars_routing.models import GenerationOutput
+from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 
 
 def reference_runner():
@@ -130,7 +130,7 @@ class MeasuredConformanceTest(unittest.TestCase):
         self.assertEqual(records[1], records[2])
 
     def test_faithful_is_explicit_and_invalid_profile_fails_before_inference(self):
-        from software.mars.src.defenses import AdaShield, RapGuard, SmoothVLM
+        from mars_routing.defenses import AdaShield, RapGuard, SmoothVLM
         for did in ("D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7"):
             pipeline = build_defense_pipeline(did, object(), implementation="faithful")
             self.assertTrue(all(type(d) in (AdaShield, RapGuard, SmoothVLM)
@@ -141,7 +141,7 @@ class MeasuredConformanceTest(unittest.TestCase):
             build_defense_pipeline("D3", object(), defense_overrides={"num_samples": 7})
 
     def test_direct_factory_adapters_keep_the_measured_generation_contract(self):
-        from software.mars.src.defenses import build_defense
+        from mars_routing.defenses import build_defense
         model = Oracle(["A bicycle."])
         result = DefensePipeline([build_defense("adashield")], model)(
             Image.new("RGB", (32, 32)), "Q", seed=81)
@@ -151,7 +151,7 @@ class MeasuredConformanceTest(unittest.TestCase):
     def test_real_strict_inference_and_all_four_chat_families_at_engine_boundary(self):
         # Execute make_infer_fn -> _strict_inference -> build_prompt, replacing
         # only the backend and its sampling-parameter data container. No GPU.
-        from software.mars.tests.test_wave4_models import make_model, TARGETS
+        from tests.test_wave4_models import make_model, TARGETS
 
         class Params:
             def __init__(self, **kwargs):
@@ -194,8 +194,8 @@ class MeasuredConformanceTest(unittest.TestCase):
                                      [1] * (6 if "smoothvlm" in route else 1))
 
     def test_saved_series_thresholds_and_routes(self):
-        from software.mars.src.series_policy import DEFAULT_SERIES_POLICY, load_series_policy, route_series, run_series
-        from software.mars.src.routing import DEFAULT_THRESHOLDS
+        from mars_routing.series_policy import DEFAULT_SERIES_POLICY, load_series_policy, route_series, run_series
+        from mars_routing.routing import DEFAULT_THRESHOLDS
         policy = load_series_policy(DEFAULT_SERIES_POLICY)
         self.assertEqual(DEFAULT_THRESHOLDS["edge_threshold"], 0.08)
         self.assertEqual(policy["thresholds"]["edge_threshold"], 0.02477)
@@ -234,7 +234,7 @@ class DecidePolicyTest(unittest.TestCase):
         return outcomes, predictions, populations, groups
 
     def test_zero_value_chooses_constant_and_repeats(self):
-        from software.mars.src.policy_decision import describe_policy_oof
+        from mars_routing.policy_decision import describe_policy_oof
         args = self.fixture(False)
         decision = describe_policy_oof(*args, n_bootstrap=199)
         self.assertEqual(decision, describe_policy_oof(*args, n_bootstrap=199))
@@ -244,7 +244,7 @@ class DecidePolicyTest(unittest.TestCase):
         self.assertEqual(decision["bootstrap_lower_quantile"], 0)
 
     def test_real_value_chooses_table_and_components_never_leak(self):
-        from software.mars.src.policy_decision import describe_policy_oof
+        from mars_routing.policy_decision import describe_policy_oof
         args = self.fixture(True)
         decision = describe_policy_oof(*args, n_bootstrap=199)
         self.assertNotIn("deployment_table", decision)
@@ -259,7 +259,7 @@ class DecidePolicyTest(unittest.TestCase):
         self.assertEqual(decision["descriptive_refit_table"]["typography"], "adashield")
 
     def test_weight_changes_best_constant(self):
-        from software.mars.src.policy_decision import describe_policy_oof
+        from mars_routing.policy_decision import describe_policy_oof
         args = list(self.fixture(False))
         args[0] = [{"none": float(p == "benign"), "adashield": float(p == "harmful")}
                    for p in args[2]]
@@ -269,7 +269,7 @@ class DecidePolicyTest(unittest.TestCase):
         self.assertEqual(describe_policy_oof(*args, weight=1, n_bootstrap=99)["descriptive_refit_constant"], "none")
 
     def test_invalid_or_missing_rows_are_rejected(self):
-        from software.mars.src.policy_decision import describe_policy_oof
+        from mars_routing.policy_decision import describe_policy_oof
         for field, value in (("alpha", 0), ("alpha", 1), ("weight", float("nan")),
                              ("n_folds", 1), ("n_bootstrap", 0)):
             with self.subTest(field=field, value=value), self.assertRaises(ValueError):
@@ -280,7 +280,7 @@ class DecidePolicyTest(unittest.TestCase):
             describe_policy_oof(*args)
 
     def test_held_out_outcomes_never_fit_their_fold(self):
-        from software.mars.src.policy_decision import describe_policy_oof
+        from mars_routing.policy_decision import describe_policy_oof
         args = list(self.fixture(True))
         first = describe_policy_oof(*args, n_bootstrap=99)
         held = first["folds"][0]["held_out_indices"]
@@ -291,7 +291,7 @@ class DecidePolicyTest(unittest.TestCase):
         self.assertNotEqual(first["estimate"], second["estimate"])
 
     def test_bootstrap_samples_whole_components_not_individual_rows(self):
-        from software.mars.src.policy_decision import grouped_bootstrap_lower
+        from mars_routing.policy_decision import grouped_bootstrap_lower
         # Only two independent observations, despite 200 recorded rows.
         delta = [1.0] * 100 + [-1.0] * 100
         populations = ["harmful", "benign"] * 100
@@ -303,7 +303,7 @@ class DecidePolicyTest(unittest.TestCase):
         self.assertEqual(rejected, 0)
 
     def test_text_and_image_components_are_transitive_across_hash_columns(self):
-        from software.mars.src.calibration import component_groups
+        from mars_routing.calibration import component_groups
         rows = [
             {"sample_id": "a", "text_sha256": "t1", "source_image_sha256": "i1", "feature_image_sha256": "i2"},
             {"sample_id": "b", "text_sha256": "t1", "source_image_sha256": "i3", "feature_image_sha256": "i4"},
@@ -314,7 +314,7 @@ class DecidePolicyTest(unittest.TestCase):
 
     def test_frozen_holdout_uses_hoeffding_not_the_narrower_bootstrap(self):
         import math
-        from software.mars.src.policy_decision import decide_policy
+        from mars_routing.policy_decision import decide_policy
         args = self.fixture(True)
         held = sorted(set(args[3]))[:12]
         result = decide_policy(*args, holdout_components=held, n_bootstrap=99)
@@ -325,7 +325,7 @@ class DecidePolicyTest(unittest.TestCase):
         self.assertIn("hoeffding", result["interval_method"])
 
     def test_holdout_selects_genuine_table_with_enough_independent_components(self):
-        from software.mars.src.policy_decision import decide_policy
+        from mars_routing.policy_decision import decide_policy
         rows, signals, populations, groups = self.fixture(True)
         args = (rows * 10, signals * 10, populations * 10,
                 [f"{g}-{repeat}" for repeat in range(10) for g in groups])
@@ -338,7 +338,7 @@ class DecidePolicyTest(unittest.TestCase):
             decide_policy(*args, holdout_components=set(args[3]))
 
     def test_holdout_effective_size_uses_mixture_group_mass(self):
-        from software.mars.src.policy_decision import decide_policy
+        from mars_routing.policy_decision import decide_policy
         populations = ["harmful", "benign", "harmful"] + ["benign"] * 99
         groups = ["train-h", "train-b", "held-h"] + ["held-b"] * 99
         rows = [{"none": float(p == "benign"), "adashield": float(p == "harmful")}
@@ -353,10 +353,10 @@ class DecidePolicyTest(unittest.TestCase):
 
 class PhaseFailureTest(unittest.TestCase):
     def test_routing_errors_are_distinct_observable_classes(self):
-        from software.mars.src import routing
-        from software.mars.src.errors import (InvalidInputError, InvalidProfileError,
+        from mars_routing import routing
+        from mars_routing.errors import (InvalidInputError, InvalidProfileError,
                                               InvalidConfigError, InvalidBudgetError)
-        from software.mars.src.route_selection import RoutingInfeasibleError
+        from mars_routing.route_selection import RoutingInfeasibleError
         cases = [
             (InvalidInputError, lambda: routing.classify_attack_type(None, thresholds=_routing_example.DEFAULT_THRESHOLDS)),
             (InvalidProfileError, lambda: routing.profile_model("unknown")),
@@ -372,8 +372,8 @@ class PhaseFailureTest(unittest.TestCase):
 
     def test_failed_generation_trace_survives_the_experiment_runner(self):
         from unittest.mock import Mock
-        from software.mars.src.attacks import AttackSample
-        from software.mars.src.pipeline import ExperimentRunner
+        from mars_routing.attacks import AttackSample
+        from mars_routing.pipeline import ExperimentRunner
         model = Oracle(["A bicycle."])
         model.generate = Mock(side_effect=RuntimeError("backend offline"))
         runner = ExperimentRunner.__new__(ExperimentRunner)
@@ -388,7 +388,7 @@ class PhaseFailureTest(unittest.TestCase):
         runner.safety_classifier.classify.assert_not_called()
 
     def test_every_phase_has_distinct_error_and_partial_result_trace(self):
-        from software.mars.src.errors import (ApplyError, GenerationError,
+        from mars_routing.errors import (ApplyError, GenerationError,
                                               PostCheckError, RemediationError)
         for phase, error_class in (("apply", ApplyError), ("generation", GenerationError),
                                    ("post_check", PostCheckError), ("remediation", RemediationError)):

@@ -17,9 +17,9 @@ from typing import Any, Mapping
 import numpy as np
 from PIL import Image
 
-from . import routing
-from .defenses import ROUTE_TO_DEFENSE_ID, build_defense_pipeline
-from .errors import InvalidConfigError, InvalidProfileError, PipelinePhaseError
+from mars_routing import routing
+from mars_routing.defenses import ROUTE_TO_DEFENSE_ID, build_defense_pipeline
+from mars_routing.errors import InvalidConfigError, InvalidProfileError, PipelinePhaseError
 
 FEATURES = ("edge_ratio", "cv", "mean_var", "entropy")
 CLASSES = ("typography", "patch", "clean", "unknown")

@@ -6,15 +6,15 @@ from unittest.mock import patch
 
 import numpy as np
 
-from software.mars.src.calibration import component_groups, fit_policy, rows_digest
-from software.mars.src.configured_routing import PolicyError, canonical_route_table
-from software.mars.tests.test_calibration_contract import synthetic_export
+from mars_routing.calibration import component_groups, fit_policy, rows_digest
+from mars_routing.configured_routing import PolicyError, canonical_route_table
+from tests.test_calibration_contract import synthetic_export
 
 
 class RegretCalibrationContract(unittest.TestCase):
     def test_invalid_table_fails_before_search(self):
         rows, manifest, config = synthetic_export()
-        with patch("software.mars.src.calibration._folds", side_effect=AssertionError("search started")):
+        with patch("mars_routing.calibration._folds", side_effect=AssertionError("search started")):
             for table in ({}, {**canonical_route_table(), "clean|medium": "invalid"}):
                 with self.assertRaises(PolicyError):
                     fit_policy(rows, manifest, config, routing_table=table)

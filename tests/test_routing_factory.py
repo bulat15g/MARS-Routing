@@ -1,10 +1,10 @@
 import unittest
 
-from software.mars.src import routing as _routing_example
+from mars_routing import routing as _routing_example
 
 from PIL import Image
 
-from software.mars.src.defenses import (
+from mars_routing.defenses import (
     DefenseBase,
     DefenseContext,
     DefensePipeline,
@@ -15,8 +15,8 @@ from software.mars.src.defenses import (
     build_defense,
     build_defense_pipeline,
 )
-from software.mars.src.models import GenerationOutput
-from software.mars.src.routing import (
+from mars_routing.models import GenerationOutput
+from mars_routing.routing import (
     AttackType,
     ModelTier,
     ROUTING_TABLE,

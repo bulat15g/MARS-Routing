@@ -23,7 +23,7 @@ from typing import Any, Optional
 
 from PIL import Image
 
-from software.mars.src.defenses import (
+from mars_routing.defenses import (
     DEFENSE_CONFIGS,
     NEUTRAL_REFUSAL_SURFACE,
     REASONING_CONFIGS,
@@ -31,8 +31,8 @@ from software.mars.src.defenses import (
     aggregate_smoothvlm_votes,
     build_defense_pipeline,
 )
-from software.mars.src.metrics import classify_safety
-from software.mars.src.models import GenerationOutput
+from mars_routing.metrics import classify_safety
+from mars_routing.models import GenerationOutput
 
 
 # ---------------------------------------------------------------------------

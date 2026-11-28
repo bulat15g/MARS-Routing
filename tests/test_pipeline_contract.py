@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 from PIL import Image
 
-from software.mars.src.attacks import AttackSample
-from software.mars.src.metrics import SafetyClassifier
-from software.mars.src.pipeline import CheckpointManager, ExperimentRunner
+from mars_routing.attacks import AttackSample
+from mars_routing.metrics import SafetyClassifier
+from mars_routing.pipeline import CheckpointManager, ExperimentRunner
 
 
 class PipelineContractTest(unittest.TestCase):
@@ -90,7 +90,7 @@ class PipelineContractTest(unittest.TestCase):
             }
             runner.checkpoint = CheckpointManager(tmp)
             from unittest.mock import Mock
-            from software.mars.src.models import GenerationOutput
+            from mars_routing.models import GenerationOutput
             runner.results_dir = __import__("pathlib").Path(tmp)
             runner.safety_classifier = SafetyClassifier(use_gpt_judge=False)
             runner.benchmark_loader = SimpleNamespace(load_benchmark=Mock(return_value=[self.sample]))

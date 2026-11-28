@@ -1,6 +1,6 @@
 """Assigned execution and the historical file-path import contract."""
 
-from software.mars.src import routing as _routing_example
+from mars_routing import routing as _routing_example
 
 import importlib.util
 import itertools
@@ -12,10 +12,10 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from software.mars.src import routing
-from software.mars.src.configured_routing import route_with_policy, content_hash
-from software.mars.src.route_selection import ROUTE_ORDER, RoutingInfeasibleError, select_covering_route
-from software.mars.tests.test_measured_routing import configured
+from mars_routing import routing
+from mars_routing.configured_routing import route_with_policy, content_hash
+from mars_routing.route_selection import ROUTE_ORDER, RoutingInfeasibleError, select_covering_route
+from tests.test_measured_routing import configured
 
 
 def load_by_path(name, path):
@@ -71,7 +71,7 @@ class Wave3RoutingTest(unittest.TestCase):
                             select_covering_route(required, budget, costs)
 
     def test_built_table_is_not_replaced_by_a_cheaper_cover(self):
-        from software.mars.src.policy_tables import build_routing_table
+        from mars_routing.policy_tables import build_routing_table
         costs = dict.fromkeys(ROUTE_ORDER, 4.)
         costs.update({"adashield": 2., "adashield+rapguard": 1.})
         built = build_routing_table(

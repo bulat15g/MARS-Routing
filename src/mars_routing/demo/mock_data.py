@@ -19,7 +19,7 @@ from PIL import Image
 
 @dataclass
 class MockSample:
-    """A tiny stand-in for src/attacks.py::AttackSample."""
+    """A tiny stand-in for mars_routing.attacks.AttackSample."""
     sample_id: str
     text: str
     image: Image.Image

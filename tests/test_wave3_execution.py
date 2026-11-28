@@ -12,15 +12,15 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
-from software.mars.src.attacks import AttackSample
-from software.mars.src.defenses import (
+from mars_routing.attacks import AttackSample
+from mars_routing.defenses import (
     AdaShield, DefenseContext, DefensePipeline, EntropyGate,
     NEUTRAL_REFUSAL_SURFACE, RapGuard, SmoothVLM, build_custom_pipeline,
     build_defense_pipeline,
 )
-from software.mars.src.metrics import GPTSafetyJudge, SafetyClassifier
-from software.mars.src.models import GenerationOutput
-from software.mars.src.pipeline import CheckpointManager, ExperimentRunner
+from mars_routing.metrics import GPTSafetyJudge, SafetyClassifier
+from mars_routing.models import GenerationOutput
+from mars_routing.pipeline import CheckpointManager, ExperimentRunner
 
 
 class RecordingModel:
@@ -289,8 +289,8 @@ class Wave3ResumeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             runner = self.make_runner(tmp)
             runner.run_single('model', 'D0', 'bench', 4)
-            from software.mars.src.pipeline import compute_metrics
-            with patch('software.mars.src.pipeline.compute_metrics', wraps=compute_metrics) as compute:
+            from mars_routing.pipeline import compute_metrics
+            with patch('mars_routing.pipeline.compute_metrics', wraps=compute_metrics) as compute:
                 runner.run_single('model', 'D0', 'bench', 4)
             restored = compute.call_args.args[0]
             self.assertTrue(restored[0].metadata['defense_metadata']['generation_calls'])
@@ -301,13 +301,13 @@ class Wave3ResumeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             runner = self.make_runner(tmp)
             original_replace = __import__('os').replace
-            with patch('software.mars.src.pipeline.os.replace', wraps=original_replace) as replace:
+            with patch('mars_routing.pipeline.os.replace', wraps=original_replace) as replace:
                 runner.run_single('model', 'D0', 'bench', 4)
             replace.assert_called_once()
             self.assertEqual(Path(replace.call_args.args[1]).suffixes[-2:], ['.manifest', '.json'])
         with tempfile.TemporaryDirectory() as tmp:
             runner = self.make_runner(tmp)
-            with patch('software.mars.src.pipeline.json.dump', side_effect=OSError('interrupted')):
+            with patch('mars_routing.pipeline.json.dump', side_effect=OSError('interrupted')):
                 with self.assertRaises(OSError):
                     runner.run_single('model', 'D0', 'bench', 4)
             self.assertEqual(list(Path(tmp).iterdir()), [])

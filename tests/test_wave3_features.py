@@ -1,5 +1,5 @@
 """Synthetic examples for theory 9; these are not universal proofs."""
-from software.mars.src import routing as _routing_example
+from mars_routing import routing as _routing_example
 
 import math
 import unittest
@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from software.mars.src.routing import (
+from mars_routing.routing import (
     AttackType, classify_attack_type, compute_block_variance_cv,
     compute_edge_ratio, compute_entropy, normalize_image,
 )

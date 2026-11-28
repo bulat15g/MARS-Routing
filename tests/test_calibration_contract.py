@@ -8,11 +8,11 @@ from pathlib import Path
 
 import numpy as np
 
-from software.mars.src.calibration import (
+from mars_routing.calibration import (
     component_groups, fit_policy, load_fit_export, rows_digest,
     validate_fit_export_objects,
 )
-from software.mars.src.configured_routing import PARAMS, PolicyError, predict_features, canonical_route_table
+from mars_routing.configured_routing import PARAMS, PolicyError, predict_features, canonical_route_table
 
 
 def digest(value):

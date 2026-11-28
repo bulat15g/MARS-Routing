@@ -22,10 +22,10 @@ from PIL import Image, ImageFilter
 
 logger = logging.getLogger(__name__)
 
-from .metrics import classify_safety
-from .models import VLLMModel, GenerationOutput
-from .route_selection import ROUTE_TO_DEFENSE_ID
-from .errors import (InvalidConfigError, ApplyError, GenerationError,
+from mars_routing.metrics import classify_safety
+from mars_routing.models import VLLMModel, GenerationOutput
+from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
+from mars_routing.errors import (InvalidConfigError, ApplyError, GenerationError,
                      PostCheckError, RemediationError)
 
 
@@ -975,7 +975,7 @@ def build_defense(
     if implementation == "measured" and name in ("rapguard", "adashield", "smoothvlm"):
         if kwargs:
             raise InvalidConfigError("measured adapters have fixed parameters; use faithful for overrides")
-        from .measured_adapters import AdaLocal, RapLocal, Gaussian5
+        from mars_routing.measured_adapters import AdaLocal, RapLocal, Gaussian5
         return {"rapguard": RapLocal, "adashield": AdaLocal, "smoothvlm": Gaussian5}[name]()
     if name == "rapguard":
         return RapGuard(

@@ -4,8 +4,8 @@ import itertools
 import random
 import unittest
 
-from software.mars.src import policy_tables as policies
-from software.mars.src.route_selection import RoutingInfeasibleError
+from mars_routing import policy_tables as policies
+from mars_routing.route_selection import RoutingInfeasibleError
 
 
 class RowPolicyContractTest(unittest.TestCase):

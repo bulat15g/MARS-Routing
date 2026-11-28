@@ -10,14 +10,17 @@ import json
 from pathlib import Path
 from PIL import Image
 
-from . import routing
-from .configured_routing import ConfiguredRun
-from .defenses import build_defense_pipeline
-from .errors import InvalidConfigError, InvalidInputError, InvalidProfileError, PipelinePhaseError
-from .route_selection import ROUTE_TO_DEFENSE_ID
+from mars_routing import routing
+from mars_routing.configured_routing import ConfiguredRun
+from mars_routing.defenses import build_defense_pipeline
+from mars_routing.errors import InvalidConfigError, InvalidInputError, InvalidProfileError, PipelinePhaseError
+from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 
 
-DEFAULT_SERIES_POLICY = Path(__file__).resolve().parents[1] / "configs" / "series_2026_09_05.json"
+_PACKAGE_DIR = Path(__file__).resolve().parent
+DEFAULT_SERIES_POLICY = _PACKAGE_DIR / "configs" / "series_2026_09_05.json"
+if not DEFAULT_SERIES_POLICY.is_file() and _PACKAGE_DIR.parent.name == "src":
+    DEFAULT_SERIES_POLICY = _PACKAGE_DIR.parents[1] / "configs" / DEFAULT_SERIES_POLICY.name
 
 
 def validate_series_policy(policy):

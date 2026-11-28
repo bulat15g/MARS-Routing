@@ -51,10 +51,10 @@ def select_cohort(saved, inputs, model, mode, count=100):
 
 def generate(args):
     from PIL import Image
-    from software.mars.src.defenses import build_defense_pipeline
-    from software.mars.src.models import load_model
-    from software.mars.src.series_policy import route_series, load_series_policy, DEFAULT_SERIES_POLICY
-    from software.mars.src.errors import PipelinePhaseError
+    from mars_routing.defenses import build_defense_pipeline
+    from mars_routing.models import load_model
+    from mars_routing.series_policy import route_series, load_series_policy, DEFAULT_SERIES_POLICY
+    from mars_routing.errors import PipelinePhaseError
     saved = [row for path in args.records for row in records(path)]
     cohort = select_cohort(saved, records(args.inputs), args.model, args.mode, args.count)
     # All input and route gates run before loading any model.

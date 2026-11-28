@@ -10,11 +10,11 @@ from unittest.mock import Mock, patch
 from PIL import Image
 import yaml
 
-from software.mars.src import models
-from software.mars.src.defenses import (
+from mars_routing import models
+from mars_routing.defenses import (
     DefenseBase, DefensePipeline, build_defense_pipeline,
 )
-from software.mars.src.pipeline import ExperimentRunner
+from mars_routing.pipeline import ExperimentRunner
 
 
 INTERNVL_SYSTEM = (

@@ -3,7 +3,7 @@
 Each probe must pass on pristine source and fail on its named mutant.
 This is a post-hoc check, not an update of the held-out mutation score.
 """
-from software.mars.src import routing as _routing_example
+from mars_routing import routing as _routing_example
 import hashlib
 import json
 from pathlib import Path
@@ -14,9 +14,9 @@ from unittest.mock import patch
 def probes(mid, tmp_path):
     import numpy as np
     from PIL import Image
-    from software.mars.src import configured_routing as c, defenses as d, routing as r, pipeline as p, policy_tables as t
-    from software.mars.src.models import GenerationOutput
-    from software.mars.src.attacks import AttackSample
+    from mars_routing import configured_routing as c, defenses as d, routing as r, pipeline as p, policy_tables as t
+    from mars_routing.models import GenerationOutput
+    from mars_routing.attacks import AttackSample
 
     def rehash(payload):
         b=json.dumps(payload,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()
@@ -93,7 +93,7 @@ def probes(mid, tmp_path):
             with patch.object(p,'SafetyClassifier',Classifier):runner=p.ExperimentRunner(str(path))
             if mid=='M0294':return
             if mid=='M0295':assert seen[0]['use_gpt_judge'] is False;return
-            from software.mars.src import models
+            from mars_routing import models
             configs=[]
             with patch.object(models,'VLLMModel',lambda cfg:configs.append(cfg) or NS()):runner._get_model('m')
             assert configs[0].trust_remote_code is True
@@ -163,7 +163,7 @@ def probes(mid, tmp_path):
         assert 500<features['mean_var']<501 and features['cv']>1.5
         assert label==r.AttackType.PATCH;return
     if mid=='M0630':
-        from software.mars.src.errors import InvalidInputError
+        from mars_routing.errors import InvalidInputError
         raises(InvalidInputError,lambda:r.classify_attack_type(np.zeros((16,16,5),dtype=np.uint8), thresholds=_routing_example.DEFAULT_THRESHOLDS));return
     if mid=='M0684':r.classify_attack_type(np.zeros((16,16),dtype=np.uint8),{'block_size':1});return
     raise AssertionError('missing probe '+mid)

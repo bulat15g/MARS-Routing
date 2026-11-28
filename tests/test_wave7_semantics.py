@@ -12,13 +12,13 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from software.mars.tests import semantic_reference as spec
-from software.mars.src.defenses import build_defense_pipeline, build_custom_pipeline
-from software.mars.src.routing import route
-from software.mars.src.models import GenerationOutput
+from tests import semantic_reference as spec
+from mars_routing.defenses import build_defense_pipeline, build_custom_pipeline
+from mars_routing.routing import route
+from mars_routing.models import GenerationOutput
 
 # Ambiguous self-checks are expected, not failures of the test harness.
-logging.getLogger("software.mars.src.defenses").setLevel(logging.ERROR)
+logging.getLogger("mars_routing.defenses").setLevel(logging.ERROR)
 
 
 class TapeOracle:
@@ -108,7 +108,8 @@ def test_reference_has_no_runtime_dependency():
     tree = ast.parse(Path(spec.__file__).read_text())
     imports = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
     imports += [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
-    assert not any("software" in name or "src" in name for name in imports)
+    assert not any("software" in name or "src" in name or "mars_routing" in name
+                   for name in imports)
     assert not any(isinstance(node, ast.Name) and node.id == "DefensePipeline" for node in ast.walk(tree))
 
 

@@ -5,12 +5,12 @@ from unittest import mock
 
 from PIL import Image
 
-from software.mars.src.attacks import (
+from mars_routing.attacks import (
     AdaptiveAttackGenerator,
     AttackSample,
     BenchmarkLoader,
 )
-from software.mars.src.models import ModelConfig, VLLMModel
+from mars_routing.models import ModelConfig, VLLMModel
 
 
 class DataContractTest(unittest.TestCase):

@@ -26,16 +26,15 @@ inference = [
 Repository = "https://github.com/bulat15g/MARS-Routing"
 
 [project.scripts]
-mars-routing-demo = "software.mars.examples.demo:main"
+mars-routing-demo = "mars_routing.demo:main"
 
-# Preserve the existing public imports without moving or renaming src/.
 [tool.setuptools]
-packages = ["software.mars", "software.mars.src", "software.mars.examples", "software.mars.scripts", "software.mars.tests"]
+packages = ["mars_routing", "mars_routing.configs", "mars_routing.demo"]
 include-package-data = false
 
 [tool.setuptools.package-dir]
-"software.mars" = "."
+"" = "src"
+"mars_routing.configs" = "configs"
 
 [tool.setuptools.package-data]
-"software.mars" = ["configs/*.json", "configs/*.yaml", "*.md", "CITATION.cff", "LICENSE", "requirements*.txt"]
-"software.mars.tests" = ["fixtures/*.json", "fixtures/*.csv", "fixtures/*.txt", "evidence/*.json"]
+"mars_routing.configs" = ["*.json", "*.yaml"]

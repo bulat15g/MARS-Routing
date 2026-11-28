@@ -3,7 +3,7 @@
 Oracles use finite sets, hand-computed images and public validation APIs.
 No expected route is obtained from the implementation's routing table.
 """
-from software.mars.src import routing as _routing_example
+from mars_routing import routing as _routing_example
 import copy
 import math
 
@@ -11,12 +11,12 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from software.mars.src import configured_routing as saved
-from software.mars.src import policy_tables as tables
-from software.mars.src import route_selection as selection
-from software.mars.src import routing
-from software.mars.src.errors import InvalidBudgetError, InvalidConfigError
-from software.mars.tests.test_configured_routing import leaf_policy
+from mars_routing import configured_routing as saved
+from mars_routing import policy_tables as tables
+from mars_routing import route_selection as selection
+from mars_routing import routing
+from mars_routing.errors import InvalidBudgetError, InvalidConfigError
+from tests.test_configured_routing import leaf_policy
 
 
 ROUTES = (

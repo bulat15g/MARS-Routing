@@ -8,11 +8,11 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from software.mars.src.defenses import (
+from mars_routing.defenses import (
     DefenseContext, build_custom_pipeline, build_defense, build_defense_pipeline,
 )
-from software.mars.src.errors import InvalidConfigError
-from software.mars.src.models import GenerationOutput
+from mars_routing.errors import InvalidConfigError
+from mars_routing.models import GenerationOutput
 
 
 class Oracle:

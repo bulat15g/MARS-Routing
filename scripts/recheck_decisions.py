@@ -9,7 +9,7 @@ import argparse
 import csv
 import json
 from pathlib import Path
-from software.mars.src.policy_decision import decide_policy
+from mars_routing.policy_decision import decide_policy
 
 MENU = ('none', 'adashield', 'smoothvlm+adashield+rapguard')
 

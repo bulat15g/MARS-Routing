@@ -20,30 +20,10 @@ from typing import Optional
 import numpy as np
 from PIL import Image
 
-if __package__:
-    from .route_selection import (
-        ROUTE_TO_DEFENSE_ID, finite_number, select_assigned_route, select_covering_route,
-        InvalidBudgetError, InvalidConfigError, InvalidInputError, InvalidProfileError,
-    )
-else:
-    # Historical experiment clients load this file directly by absolute path.
-    # Resolve its sibling relative to this file, without changing sys.path.
-    import importlib.util
-    from pathlib import Path
-
-    _spec = importlib.util.spec_from_file_location(
-        "mars_route_selection", Path(__file__).with_name("route_selection.py")
-    )
-    _selection = importlib.util.module_from_spec(_spec)
-    _spec.loader.exec_module(_selection)
-    ROUTE_TO_DEFENSE_ID = _selection.ROUTE_TO_DEFENSE_ID
-    finite_number = _selection.finite_number
-    select_assigned_route = _selection.select_assigned_route
-    select_covering_route = _selection.select_covering_route
-    InvalidBudgetError = _selection.InvalidBudgetError
-    InvalidConfigError = _selection.InvalidConfigError
-    InvalidInputError = _selection.InvalidInputError
-    InvalidProfileError = _selection.InvalidProfileError
+from mars_routing.route_selection import (
+    ROUTE_TO_DEFENSE_ID, finite_number, select_assigned_route, select_covering_route,
+    InvalidBudgetError, InvalidConfigError, InvalidInputError, InvalidProfileError,
+)
 
 
 # ---------------------------------------------------------------------------

@@ -15,13 +15,13 @@ Pillow>=10.0.0
 # Safety judge (optional; absence/unavailability yields an unjudged result)
 openai>=1.12.0
 
-# Statistical analysis (bootstrap CIs, Wilson intervals, McNemar)
+# Offline analysis, tree fitting and COCO scoring
 scipy>=1.12.0
 scikit-learn>=1.4.0
 numpy>=1.26.0
 pycocoevalcap
 
-# Visualization (optional; used by evaluate.py for plots)
+# Optional plotting in the reference analysis environment
 matplotlib>=3.8.0
 seaborn>=0.13.0
 

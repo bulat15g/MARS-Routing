@@ -14,7 +14,9 @@ describes the layout and result interfaces.
 Model weights, real benchmark datasets, archived executors and recorded model
 outputs are obtained separately. See [CITATION.cff](CITATION.cff).
 
-Version 2.0.0 breaks the 1.0.0 Python API by renaming the package and using named result dataclasses. On-disk formats remain compatible.
+Version 2.0.0 breaks the 1.0.0 Python API through new package imports and named
+result dataclasses. On-disk formats remain compatible with 1.0.0. See the
+[migration notes](CHANGELOG.md#200).
 
 ## Current interfaces and assumptions
 

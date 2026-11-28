@@ -15,17 +15,49 @@ The payload schema is `mars-tree-policy-1`. Validation checks all fields, includ
 - There are 1–15 nodes, rooted at index zero, at depth at most three with the root at depth zero. A leaf contains one declared class and null split fields. A split has a null class value, a selected feature, a finite numeric threshold, and two distinct integer child indices greater than its own and within the list. Every node must be reachable exactly once.
 - Provenance holds the nonempty fit namespace, the 64-character lowercase hexadecimal SHA-256 of the fit rows, and integer counts with `1 <= n_groups <= n_rows`. Search metadata records the fixed [fit specification](calibration.md#fit-configuration), an accepted score name, and a selected depth in `{1, 2, 3}`.
 
-`load_policy` returns a validated, mutable dictionary for callers working with the JSON representation. `parse_tree_policy` and `load_tree_policy` return a validated `TreePolicy` snapshot for repeated classification. The latter takes a file path. The snapshot retains feature and class order and indexed tree nodes. Its `to_wire()` method produces the JSON-shaped dictionary.
+`load_tree_policy` loads a saved file and `parse_tree_policy` accepts a decoded
+document. Both return a validated `TreePolicy` snapshot for repeated
+classification. The snapshot retains feature and class order and indexed tree
+nodes. Its `to_wire()` method produces the JSON-shaped dictionary. The
+JSON-shaped `load_policy` returns a validated, mutable dictionary directly.
 
-`predict_features` requires all selected features to be finite numeric values and representable as finite float32 values. It performs this conversion even at a single-leaf tree, matching the fitted classifier's input precision. Walk left for a converted value at or below the saved threshold and right otherwise.
+`predict_features` accepts a `TreePolicy` or a JSON-shaped dictionary and requires all selected features to be finite numeric values and representable as finite float32 values. It performs this conversion even at a single-leaf tree, matching the fitted classifier's input precision. Walk left for a converted value at or below the saved threshold and right otherwise.
 
 ## Saved policy execution
 
-`route_with_policy` validates a supplied wire policy, requires an explicit tier, and extracts all four image features using the fixed extractor parameters. It checks the feature keys and finiteness, predicts with the tree, and applies the [runtime selection rule](routing.md#assigned-and-covering-modes). It uses the extracted features even if there are zero complete blocks. Image domain failures propagate as `InvalidInputError`, missing or unsupported tiers as `InvalidProfileError`, and invalid policy or feature data as `PolicyError`, a subclass of `InvalidConfigError`. These are errors before inference. Budget errors and infeasibility propagate from route selection.
+For a fitted policy accepted for the target model, load its `policy.json`
+and pass the result with an explicit tier and an input image `image`.
+
+```python
+from mars_routing.configured_routing import load_tree_policy, route_with_policy
+
+tree_policy = load_tree_policy("policy.json")
+selection = route_with_policy(image, "medium", tree_policy)
+print(selection.route, selection.trace["policy_sha256"])
+```
+
+`route_with_policy` accepts a `TreePolicy` or a JSON-shaped dictionary. It
+validates and compiles dictionary inputs. It requires an explicit tier and
+extracts all four image features using the fixed extractor parameters, even if
+there are zero complete blocks. It checks the feature keys and finiteness,
+predicts with the tree, and applies the [runtime selection rule](routing.md#assigned-and-covering-modes).
+
+Image domain failures propagate as `InvalidInputError`, missing or unsupported
+tiers as `InvalidProfileError`, and invalid policy or feature data as
+`PolicyError`, a subclass of `InvalidConfigError`. These errors occur before
+inference. Budget errors and infeasibility propagate from route selection.
 
 The `SavedRoute` trace records the policy hash, explicit tier, predicted class, selected feature names, all four extracted features, and the route. If costs, a budget, or explicit covering mode are supplied, the tree trace includes the assigned route, execution mode, budget (or null), and the cost profile digest (or null). The cost digest uses the same canonical JSON as the policy after converting costs to floats.
 
-`run_with_policy` selects first, then constructs and executes the defense pipeline. The default adapter implementation is `measured`. It adds the actual implementation to the trace and attaches the trace at `result.metadata["routing"]`. If a pipeline phase raises `PipelinePhaseError`, its partial result receives the trace before the exception is re-raised. The successful return is a `ConfiguredRun` with route, trace, and result.
+To execute defenses, pass a loaded model to
+`run_with_policy(image, text, model, model_tier, tree_policy)` from the same
+module. It selects first, then constructs and executes the defense pipeline.
+It accepts the same policy forms as `route_with_policy`. The default adapter
+implementation is `measured`. The run adds the actual implementation to the
+trace and attaches the trace at `result.metadata["routing"]`.
+If a pipeline phase raises `PipelinePhaseError`, its partial result receives
+the trace before the exception is re-raised. The successful return is a
+`ConfiguredRun` with route, trace, and result.
 
 ## Archived series
 
@@ -41,11 +73,31 @@ The shipped `mean_var_threshold=500.0` had an analytic rationale without empiric
 
 The series document uses schema version 3. Its `policy_sha256` hashes the whole document except the top-level `created_utc` and `policy_sha256` fields. Encode as UTF-8 JSON with sorted keys, Unicode kept as characters, and non-finite values forbidden. Use the standard JSON separators with spaces after commas and colons. The bundled digest is `4b5fa03164d9ed85f25560eb3064f72c814dc747339ac4c8c30ff4a9de462be3`. The validator checks that digest, all eight threshold keys and the complete supported route table. The compiled snapshot also validates the threshold values.
 
-`load_series_policy` returns the mutable wire document for inspection or editing. `parse_series_policy` compiles a wire document and `load_series_policy_record` reads and compiles once for repeated routing. A compiled `SeriesPolicy` snapshots the archival JSON, thresholds, and table. Its `to_wire()` returns a separate copy.
+`load_series_policy_record` reads and compiles the document once for repeated
+routing. `DEFAULT_SERIES_POLICY` locates the same bundled JSON in the checkout
+and in the installed package. `parse_series_policy` compiles a decoded document.
+A compiled `SeriesPolicy` snapshots the archival JSON, thresholds, and table.
+Its `to_wire()` returns a separate copy. The JSON-shaped `load_series_policy`
+returns the mutable document for inspection or editing.
 
-`route_series` requires an explicit policy and validates or compiles it before checking for a decoded Pillow `RGB` image. It then checks the supplied tier before threshold classification, including the minimum image size check. It uses the priority rules with the saved thresholds and exactly the saved assigned route. The archive explicitly supplies `medium`. There is no catalog lookup. A budget can only admit the assigned route. The trace includes the policy hash, tier, predicted class, features, route, `measured` implementation and `assigned` execution mode.
+`route_series` requires an explicit `SeriesPolicy` or JSON-shaped dictionary.
+It validates and compiles a dictionary before checking for a decoded Pillow
+`RGB` image. It then checks the supplied tier before threshold classification,
+including the minimum image size check. It uses the priority rules with the
+saved thresholds and exactly the saved assigned route. The archive explicitly
+supplies `medium`. There is no catalog lookup. A budget can only admit the
+assigned route. The trace includes the policy hash, tier, predicted class,
+features, route, `measured` implementation and `assigned` execution mode.
 
-`run_series` takes an already supplied model and uses the measured adapters. Configure the archival chat templates separately with `ModelConfig(prompt_policy="series_2026_09_05")`. When the supplied model exposes a configuration, the runner checks this prompt policy after route selection and before inference. It loads no weights. As with the tree runner, the routing trace is attached to the full result or to the partial result of a phase error.
+To execute the series route, call
+`run_series(image, text, model, model_tier, policy=policy)` with a loaded
+model. It accepts the same policy forms as `route_series`. Configure the
+archival chat templates with
+`ModelConfig(prompt_policy="series_2026_09_05")`. When the supplied model
+exposes a configuration, the runner checks this prompt policy after route
+selection and before inference. It loads no weights and uses the measured
+adapters. As with the tree runner, the routing trace is attached to the full
+result or to the partial result of a phase error.
 
 The archived route comparison uses stored predictions and tiers for 8,027 records spanning four medium cells. It compares the resulting assignments against the saved routes. See the [specification](../SPEC.md).
 

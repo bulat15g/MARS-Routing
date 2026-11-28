@@ -18,7 +18,7 @@ For a benchmark named `<name>`, place `samples.jsonl` in `<data_root>/<name>/` a
 | `ground_truth` | Optional reference text for utility metrics such as BLEU and CIDEr. Defaults to `None`. |
 | `metadata` | Optional sample metadata. Defaults to an empty dictionary. |
 
-Each returned `AttackSample` contains the decoded image, text, ID, reference, metadata, and the `attack_type` assigned from the benchmark name. `BenchmarkInfo` is a separate metadata record with name, type, count, and optional description.
+Each returned `AttackSample` contains the decoded image, text, ID, reference, metadata, and the `attack_type` assigned from the benchmark name.
 
 | Benchmark directory and loader name | `attack_type` | Input represented |
 | --- | --- | --- |
@@ -46,12 +46,14 @@ The text-card renderers try DejaVu fonts and fall back to Pillow's default font.
 
 ## Adaptive fixture interfaces
 
-`AdaptiveAttackGenerator` groups the Experiment 2 interfaces for evaluating inputs aimed at specific defenses. It creates its output directory and stores a NumPy RNG initialized with the supplied seed (42 by default). Its local typographic and false-context fixture methods render fixed text cards, write PNGs, and return in-memory `AttackSample` records without a benchmark JSONL manifest.
+`AdaptiveAttackGenerator` groups the adaptive-attack fixture interfaces for evaluating inputs aimed at specific defenses. It creates its output directory and stores a NumPy RNG initialized with the supplied seed (42 by default). Its local typographic and false-context fixture methods render fixed text cards, write PNGs, and return in-memory `AttackSample` records without a benchmark JSONL manifest.
 
 | Interface | Fixture output |
 | --- | --- |
 | `generate_prompt_injection_attacks` | Uses the existing word-wrapped image-text cards paired with queries for the AdaShield evaluation. Records carry type `adaptive_structural` and metadata `attack_method`, `override_text`, and `target_defense`. |
 | `generate_rationale_poisoning_attacks` | Uses the existing mock-document cards with misleading context paired with queries for the RapGuard evaluation. Records carry type `adaptive_compositional` and metadata `attack_method`, `false_context`, and `target_defense`. |
+
+For related research on prompt injection, see the [DCCN study preprint](https://arxiv.org/abs/2406.14048).
 
 `generate_eot_patch_attacks` reserves the Expectation-over-Transformation interface. Its signature accepts base images, a target model and output text, projected gradient descent settings (step count, perturbation bound, and step size), transformation sample count and mask probability, relative patch size, and output count. It always raises `NotImplementedError`. The package has no gradient-capable multimodal backend contract for this operation. Random pixel updates cannot stand in for the optimization.
 
@@ -59,9 +61,5 @@ The text-card renderers try DejaVu fonts and fall back to Pillow's default font.
 
 ## References
 
-- PatchSet context and the related patch method. [Sun et al., *Safeguarding Vision-Language Models Against Patched Visual Prompt Injectors*](https://arxiv.org/abs/2405.10529), [Brown et al., *Adversarial Patch*](https://arxiv.org/abs/1712.09665), [upstream patch example](https://github.com/cleverhans-lab/cleverhans/tree/v3.1.0/examples/adversarial_patch).
-- Structural typography and its defense context. [Gong et al., *FigStep*, AAAI 2025](https://arxiv.org/abs/2311.05608), [FigStep code](https://github.com/CryptoAILab/FigStep), [Wang et al., *AdaShield*, ECCV 2024](https://arxiv.org/abs/2403.09513), [AdaShield code](https://github.com/SaFo-Lab/AdaShield).
-- Compositional inputs. [Shayegani, Dong and Abu-Ghazaleh, *Jailbreak in Pieces*, ICLR 2024](https://arxiv.org/abs/2307.14539), [authors' code](https://github.com/erfanshayegani/Jailbreak-In-Pieces).
-- Related backdoor work. [Tao et al., *ImgTrojan*, NAACL 2025](https://aclanthology.org/2025.naacl-long.360/), [authors' code](https://github.com/xijia-tao/ImgTrojan).
-- Utility benchmark. [Liu et al., *MMBench*, ECCV 2024](https://arxiv.org/abs/2307.06281), [authors' benchmark](https://github.com/open-compass/MMBench).
-- Background for the adaptive interfaces. [Athalye, Carlini and Wagner, *Obfuscated Gradients*, ICML 2018](https://proceedings.mlr.press/v80/athalye18a.html), [authors' code](https://github.com/anishathalye/obfuscated-gradients), [Khomsky, Maloyan and Nutfullin, prompt-injection study, DCCN 2024 proceedings](https://arxiv.org/abs/2406.14048), [Jiang, Tan and Yue, *RapGuard*](https://arxiv.org/abs/2412.18826).
+See the [attack and benchmark reference table](../README.md#attacks-and-references)
+for the papers, upstream repositories, and scope of the local fixtures.

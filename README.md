@@ -1,156 +1,58 @@
 # MARS: Multimodal Adaptive Routing Shield
 
-MARS routes image inputs to external defenses for multimodal language models.
-It extracts image features, assigns an input type, and looks up a D0–D7 defense
-composition using the input type and the protected model's profile. The
-research library also supports offline tuning, paired-outcome policy decisions,
-and execution traces.
-
-The Python distribution is `mars-routing`. Release **2.0.0** refactors 1.0.0
-into the `mars_routing` package with typed configuration readers and optional
-backends. The 1.0.0 release reference is `aa24367`. See the
-[MARS-Routing repository](https://github.com/bulat15g/MARS-Routing) and
-[CITATION.cff](CITATION.cff).
-
-Version 2.0.0 breaks the 1.0.0 Python API by renaming the package and using named result dataclasses. On-disk formats remain compatible.
+MARS selects a defense route for an image based on image features and the
+multimodal language model's profile. Use the Python library to evaluate routing
+policies, fit classifiers offline, and record experiment traces.
 
 ## Install and run on CPU
 
-Use Python 3.10 or newer. Run the commands from the repository root or an
+Use Python 3.10 or newer. Run these commands from the repository root or
 extracted source distribution.
 
 ```sh
-python -m pip install .
+python3 -m pip install .
 mars-routing-demo
 ```
 
-After installation, `python -m mars_routing.demo` works from any directory.
-Run the checkout directly when NumPy, Pillow and Loguru are already available.
-
-```sh
-PYTHONPATH=src python -m mars_routing.demo
-```
-
-The demo prints a human-readable routing table to stdout. It writes JSON to
-`results/demo_results.json` under the current directory, or to
-`demo_results.json` in `MARS_RESULTS_DIR` if set. Loguru sends completion
-messages to stderr by default. The blank synthetic fixtures exercise routing
-only. The demo loads no model weights, executes no defenses, and measures
-neither classifier accuracy nor safety.
+The demo prints a routing table and writes `results/demo_results.json` by default.
+It uses synthetic images to show route selection without model inference.
+See the [demo guide](docs/tools.md#routing-demo) for checkout commands and output details.
 
 ## Route an image
 
-The design example supplies the explicit thresholds and twelve-cell table
-required by `adaptive_route`. Its values are illustrative. In an experiment,
-supply the protected model's measured `baseline_hr` or use a saved policy with
-an explicit profile.
-
-```python
-from PIL import Image
-from mars_routing.routing import adaptive_route, design_routing_config
-
-image = Image.new("RGB", (32, 32))
-selection = adaptive_route(
-    image, "example-model", baseline_hr=0.90, **design_routing_config()
-)
-print(selection.route, selection.attack_type.value, selection.model_tier.value)
-```
-
-For the bundled September series, load the saved thresholds and table once.
-`DEFAULT_SERIES_POLICY` locates the same JSON in the checkout and in an
-installed package. `route_series` takes a PIL RGB image and an explicit profile.
-The reference series used `"medium"`.
-
-```python
-from mars_routing.series_policy import (
-    DEFAULT_SERIES_POLICY,
-    load_series_policy_record,
-    route_series,
-)
-
-series = load_series_policy_record(DEFAULT_SERIES_POLICY)
-selection = route_series(image, "medium", policy=series)
-print(selection.route, selection.trace["policy_sha256"])
-```
-
-For a fitted tree accepted for the target model, load its saved `policy.json`
-with `mars_routing.configured_routing.load_tree_policy(path)` and call
-`route_with_policy(image, "medium", tree_policy)` from the same module. Both
-saved-policy routing functions return named results with `route` and `trace`.
-To execute defenses, use `run_with_policy(image, text, model, model_tier, policy)` or
-`run_series(image, text, model, model_tier, policy=series)` with a loaded model.
-For the series, configure the model with `prompt_policy="series_2026_09_05"`.
+Try the [design example](docs/routing.md#selection-order-and-errors), load a
+[fitted tree](docs/policies.md#saved-policy-execution), or use the
+[bundled series policy](docs/policies.md#archived-series).
 
 ## Package and optional backends
 
-The runtime lives in `src/mars_routing/`. The wheel ships the helpers and demo
-and bundles the JSON and YAML files from `configs/` under `mars_routing.configs`.
-The source distribution includes the topic guides, scripts, tests, fixtures and
-historical Lean model.
+The `requirements*.txt` files and `scripts/install.sh` support the historical
+research environment, and the [package extras](docs/architecture.md#dependency-boundaries)
+are the recommended way to install optional dependencies for this release.
 
-| Area | Modules |
+Check the installed version with
+`python3 -c 'import importlib.metadata; print(importlib.metadata.version("mars-routing"))'`.
+
+## Guides
+
+| What you want to do | Where to start |
 |---|---|
-| Feature extraction, routing and saved policies | `routing`, `route_selection`, `configured_routing`, `series_policy` |
-| Defense construction and experiment execution | `defenses`, `measured_adapters`, `execution_config`, `pipeline` |
-| Model loading, metrics and benchmark inputs | `models`, `metrics`, `attacks` |
-| Offline fitting and policy evaluation | `calibration`, `policy_tables`, `policy_decision` |
-| File and format boundaries | `helpers`, `_pipeline_storage` |
-
-Modules named `_*.py` are internal. Use the public import paths without a leading underscore.
-
-Start with the architecture and routing guides, then follow the links for the
-part of the package you plan to use.
-
-- [Architecture](docs/architecture.md) for the package layout, helper boundaries and result records.
-- [Routing](docs/routing.md) and [policy evaluation](docs/policies.md) for image features, route selection and deployment decisions.
-- [Calibration](docs/calibration.md) for loading fit exports and saving a fitted classifier.
-- [Defense adapters](docs/defenses.md) and [benchmark inputs](docs/benchmark-inputs.md) for model requests, traces and sample formats.
-- [Execution](docs/execution.md), [configuration](docs/configuration.md) and [metrics](docs/metrics.md) for running cells, resuming checkpoints and interpreting results.
-- [Tools](docs/tools.md) for the demo, calibration and archive commands.
-
-Base installation provides NumPy, Pillow and Loguru. Optional backends are
-loaded when their features are used. The extras below can be installed from the
-source directory with `python -m pip install '.[yaml]'`, replacing `yaml` as
-needed.
-
-| Extra | Use it for | Installs |
-|---|---|---|
-| `yaml` | File-based settings and the archived defense catalogue | PyYAML |
-| `calibration` | Offline tree fitting and export to `policy.json` | scikit-learn |
-| `inference` | vLLM or Hugging Face inference, tokenizer checks and the optional remote judge | torch, torchvision, transformers, accelerate, vllm, huggingface-hub, qwen-vl-utils, openai, PyYAML |
-| `coco` | BLEU and CIDEr scoring | pycocoevalcap |
-| `test` | CPU contract tests | pytest, PyYAML, scikit-learn |
-
-Model loading defaults to local bfloat16 weights with download and fallback
-disabled. Supply licensed weights and compatible hardware separately. The
-tokenizer-only check uses local tokenizer files.
-
-From the checkout, use `PYTHONPATH=src python -m scripts.calibrate --help` to
-see the fit arguments. With the package installed, run
-`python -m scripts.calibrate --help` from the same source directory. The
-calibration, replay and prompt-template check commands print JSON results or
-summaries on stdout. Application diagnostics sent through Loguru go to stderr
-by default.
+| Find public modules and result records | [Architecture](docs/architecture.md) |
+| Select a route or evaluate a policy | [Routing](docs/routing.md), [saved policies and evaluation](docs/policies.md) |
+| Fit a classifier offline | [Calibration](docs/calibration.md) |
+| Work with defenses and benchmark data | [Defense adapters](docs/defenses.md), [benchmark inputs](docs/benchmark-inputs.md) |
+| Run experiments, resume checkpoints, and interpret results | [Execution](docs/execution.md), [configuration](docs/configuration.md), [metrics](docs/metrics.md) |
+| Run demos, calibration commands, and archive checks | [Tools](docs/tools.md) |
 
 ## Tests and evidence
 
-Install the test extra and run pytest from the checkout.
+See the [CPU test guide](tests/README.md) for commands and test inputs,
+[PROVENANCE](PROVENANCE.md#historical-evidence) for recorded results and their
+scope, and the [scientific specification](SPEC.md) (in Russian) for the contracts.
 
-```sh
-python -m pip install '.[test]'
-PYTHONPATH=src python -m pytest -q -rs tests
-```
-
-The GitHub Actions workflow defines separate steps for the installed-wheel
-smoke test outside the checkout and the checkout CPU suite with
-`PYTHONPATH=src` on Python 3.10 and 3.12. Archive-backed checks require the
-external inputs described in [PROVENANCE.md](PROVENANCE.md).
-See the [test guide](tests/README.md) for a reading order and per-file inputs.
-
-The published CPU counts, Lean comparison, recorded-trace audit and coverage
-refer to the 1.0.0 reference snapshot. The mutation results refer to earlier
-measured snapshots. See [PROVENANCE.md](PROVENANCE.md) for those counts and their
-assumptions, and [SPEC.md](SPEC.md) for the scientific contracts.
+See the [changelog](CHANGELOG.md) for release changes and API migration,
+[CITATION.cff](CITATION.cff) for citation details, and
+[Responsible use](RESPONSIBLE-USE.md) for evaluation boundaries.
 
 ## Attacks and references
 

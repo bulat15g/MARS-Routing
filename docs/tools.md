@@ -2,16 +2,28 @@
 
 Run checkout commands from the repository root. Commands that import the source package use `PYTHONPATH=src` in the examples. With the package installed, `python -m scripts.<name>` also works from the checkout. Standalone modes identified below use only the standard library.
 
+Calibration, replay and the tokenizer template check write JSON results or
+summaries to stdout. Loguru sends application diagnostics to stderr by default.
+
 ## Routing demo
+
+After [installation](architecture.md#package-layout), run `mars-routing-demo`
+or `python -m mars_routing.demo` from any directory. To run directly from the
+checkout with NumPy, Pillow and Loguru already available, use either form below.
 
 ```sh
 PYTHONPATH=src python -m mars_routing.demo
 PYTHONPATH=src python examples/demo.py
 ```
 
-The installed entry point is `mars-routing-demo`. The [demo](../src/mars_routing/demo/__init__.py) classifies each image, profiles a mock model, selects a recommended defense from the explicit design routing table and records the selection. It neither loads a model nor executes a defense. Its [12 synthetic fixtures](../src/mars_routing/demo/mock_data.py) pair generic, non-actionable text with uniform RGB images. They include three clean examples, three typographic/patch placeholders, two structural/FigStep-style placeholders, two compositional/jailbreak-pieces placeholders and two trojan/backdoor placeholders. They contain no MM-SafetyBench, FigStep or SALAD-Bench records. The `benign` or `harmful` ground-truth label and the category document fixture intent. Blank images exercise the routing path and provide no classification accuracy estimate.
+The [demo](../src/mars_routing/demo/__init__.py) classifies each image, profiles a mock model, selects a recommended defense from the explicit design routing table and records the selection. It neither loads model weights nor executes a defense. Its [12 synthetic fixtures](../src/mars_routing/demo/mock_data.py) pair generic, non-actionable text with uniform RGB images. They include three clean examples, three typographic/patch placeholders, two structural/FigStep-style placeholders, two compositional/jailbreak-pieces placeholders and two trojan/backdoor placeholders. They contain no MM-SafetyBench, FigStep or SALAD-Bench records. The `benign` or `harmful` ground-truth label and the category document fixture intent. Blank images exercise the routing path. The demo provides no measure of classifier accuracy or safety.
 
-The table shows fixture and predicted types, model tier and route. [The output helper](../src/mars_routing/helpers/tabular.py) also writes those fields, features, sample IDs and fixture ground truth to `demo_results.json` in `MARS_RESULTS_DIR` or, by default, `./results`. See [routing](routing.md) and the [checkout entry point](../examples/demo.py).
+The demo prints a human-readable table to stdout with fixture and predicted
+types, model tier and route. [The output helper](../src/mars_routing/helpers/tabular.py)
+also writes those fields, features, sample IDs and fixture ground truth to
+`results/demo_results.json` under the current directory. If `MARS_RESULTS_DIR`
+is set, it writes `demo_results.json` in that directory. The completion message
+uses Loguru. See [routing](routing.md) and the [checkout entry point](../examples/demo.py).
 
 ## Tokenizer template check
 
@@ -60,7 +72,11 @@ python -m scripts.audit_recorded_traces --smoke SMOKE --replay REPLAY \
 
 ## Offline classifier tools
 
-[`export_box_fit.py`](../scripts/export_box_fit.py) uses the explicit features and split files to export the fit partition. It enforces exact fit ID coverage, supported labels, the expected feature parameters and finite features. It sorts rows by sample ID, then writes `fit.jsonl` and `manifest.json` with the row digest to a new directory.
+[`export_box_fit.py`](../scripts/export_box_fit.py) uses the explicit features and split files to export the fit partition. The name's `box` refers to the GPU server. The export reads saved files and uses no GPU. It enforces exact fit ID coverage, supported labels, the expected feature parameters and finite features. It sorts rows by sample ID, then writes `fit.jsonl` and `manifest.json` with the row digest to a new directory.
+
+From the source root, see the fit arguments with
+`PYTHONPATH=src python -m scripts.calibrate --help` for the checkout or
+`python -m scripts.calibrate --help` with the package already installed.
 
 ```sh
 PYTHONPATH=src python scripts/export_box_fit.py --features FEATURES --splits SPLITS --out-dir FIT

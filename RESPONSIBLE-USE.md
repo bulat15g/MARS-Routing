@@ -44,7 +44,7 @@ These checks do not establish semantic safety or reproduce model generation.
 
 ## Dual-use research components
 
-`src/attacks.py` includes benchmark loading, opt-in synthetic fixtures and
+`mars_routing.attacks` includes benchmark loading, opt-in synthetic fixtures and
 `AdaptiveAttackGenerator`. The latter can render image-based prompt overrides
 and false-context/rationale-poisoning examples. Its gradient-based EoT patch
 interface raises `NotImplementedError`; no working gradient optimizer is

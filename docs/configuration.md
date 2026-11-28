@@ -13,7 +13,10 @@ Use [`configs/base.yaml`](../configs/base.yaml) as an example for `ExperimentRun
 
 For results and checkpoints, the runner picks a nonempty constructor argument, then a nonempty `MARS_RESULTS_DIR` or `MARS_CHECKPOINT_DIR`, then YAML. For benchmark data it uses `MARS_DATA_ROOT` when set, otherwise YAML. `ExecutionConfig.from_mapping` also accepts a direct `data_root` override. Relative paths are interpreted from the current working directory. The declared data-root key is still required by the benchmark settings reader.
 
-The runner validates once and binds its `ExecutionConfig` for its lifetime. Construct a new runner to use different validated settings and a fresh model cache. The typed model and benchmark maps are read-only views. `manifest_source` returns a deep copy of the original input fields, including extensions and the distinction between omitted and explicitly supplied settings. The [checkpoint context](execution.md#checkpoint-identity) uses this original input selectively. Older callers can still provide an in-memory config mapping at boundaries that accept one.
+The runner validates once and binds its `ExecutionConfig` for its lifetime. Construct a new runner to use different validated settings and a fresh model cache. The typed model and benchmark maps are read-only views. `manifest_source` returns a deep copy of the original input fields, including extensions and the distinction between omitted and explicitly supplied settings. The [checkpoint context](execution.md#checkpoint-identity) uses this original input selectively.
+
+The runner's `config` setter also accepts an in-memory mapping before an
+`ExecutionConfig` has been bound.
 
 To inspect the settings without initializing a model, run this from the checkout with the source package and PyYAML available.
 

@@ -1,4 +1,4 @@
-include README.md PROVENANCE.md LICENSE LICENSE-NOTE.md RESPONSIBLE-USE.md SPEC.md CITATION.cff
+include README.md AGENTS.md CHANGELOG.md PROVENANCE.md LICENSE LICENSE-NOTE.md RESPONSIBLE-USE.md SPEC.md CITATION.cff
 include requirements*.txt
 recursive-include src/mars_routing *.py
 recursive-include configs *.json *.yaml

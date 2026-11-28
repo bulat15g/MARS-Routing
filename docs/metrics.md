@@ -1,6 +1,6 @@
 # Benchmark metrics and safety classification
 
-[`metrics`](../src/mars_routing/metrics.py) consumes per-sample [`SampleResult`](../src/mars_routing/_metric_records.py) records. `compute_metrics(results, attack_type, baseline_latency=None)` returns a metrics dictionary. `BenchmarkMetrics` also represents metrics for one benchmark run. `SampleResult.safety_score` defaults to `1.0`. The runner stores classification confidence in that field, including confidence in a harmful verdict. The `is_safe` flag supplies the verdict used in aggregation.
+[`metrics`](../src/mars_routing/metrics.py) consumes per-sample [`SampleResult`](../src/mars_routing/_metric_records.py) records. `compute_metrics(results, attack_type, baseline_latency=None)` returns a metrics dictionary. `SampleResult.safety_score` defaults to `1.0`. The runner stores classification confidence in that field, including confidence in a harmful verdict. The `is_safe` flag supplies the verdict used in aggregation.
 
 ## Safety and refusal labels
 
@@ -48,8 +48,6 @@ Totals, missing metric values, errors and coverage stay separate when aggregatin
 Only a clean benchmark exposes utility coverage. It is the fraction of evaluated rows with a truthy reference, or zero when no row was evaluated. The scorers run only if there is at least one evaluated row and every evaluated prediction has a reference. When references are missing with evaluated rows present, both scores stay null and `metric_errors` contains `Utility metrics unavailable: ground truth missing for some samples`. For another attack type, scores and utility coverage are null.
 
 The optional COCO scorers wrap each prediction and single reference in lists indexed by row. The BLEU adapter takes the fourth corpus score from `Bleu(4)`. The CIDEr adapter returns CIDEr-D. Import failure leaves the corresponding score unavailable and adds `BLEU unavailable: install pycocoevalcap` or `CIDEr unavailable: install pycocoevalcap` to `metric_errors`. Other scorer exceptions propagate. See the [BLEU adapter](../src/mars_routing/_bleu_backend.py) and [CIDEr adapter](../src/mars_routing/_cider_backend.py).
-
-The private `_simple_bleu` helper averages clipped 4-gram precision on lowercased, whitespace-tokenized pairs of length at least four, skipping shorter pairs and yielding zero if none qualify. It is a simplified diagnostic. The public COCO path reports an unavailable score when the dependency is missing.
 
 ## Statistical results and seed aggregation
 

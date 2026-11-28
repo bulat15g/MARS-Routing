@@ -4,7 +4,12 @@ Calibration selects an input-type classifier from exported tuning rows and saves
 
 ## Fit export and validation
 
-Use a UTF-8 fit JSONL file and its JSON manifest. `load_fit_export` rejects blank lines and returns a dataclass with the decoded `rows` and `manifest`. `parse_fit_export` applies the same validation to in-memory objects and returns a `FitExport` snapshot with typed rows and manifest. `load_fit_export_record` loads the files and returns that snapshot. Both result types provide `to_wire()`, which produces the existing JSON array with the row list first and the manifest second.
+Use `load_fit_export_record` to read a UTF-8 fit JSONL file and its JSON
+manifest. It rejects blank lines and returns a `FitExport` snapshot with typed
+rows and manifest. `parse_fit_export` applies the same validation to decoded
+objects. The JSON-shaped `load_fit_export` returns a `FitExportWire` with the
+decoded `rows` and `manifest`. Both result types provide `to_wire()`, which
+produces the existing JSON array with the row list first and the manifest second.
 
 The manifest has exactly these fields.
 
@@ -59,7 +64,12 @@ In each held-out fit fold estimate the conditional confusion matrix $\widehat C$
 
 ## Output and provenance
 
-`fit_policy_records` takes validated snapshots and returns a `FitResult` with the policy, selected candidate, all candidates, fold groups, scikit-learn version, and the fitted tree. `fit_policy` takes decoded inputs and returns a dataclass with `policy`, `candidate_log`, and `tree` fields. Its policy and candidate log are dictionaries.
+`fit_policy_records` takes validated snapshots and returns a `FitResult` with
+the policy, selected candidate, all candidates, fold groups, scikit-learn
+version, and the fitted tree. Call `result.candidate_log()` to serialize the
+candidate log. The JSON-shaped `fit_policy` takes decoded inputs and returns
+a `LegacyFitResult` with `tree` and the dictionary fields `policy` and
+`candidate_log`.
 
 The saved policy keeps schema `mars-tree-policy-1` for either score. It records the fit namespace, fit row digest, row and component counts, search settings, selected features and depth, classifier, table, and policy digest. The candidate log adds the fold group sets, fold and candidate scores, fold row and attack counts, fold group counts, selected candidate, tie rule, and scikit-learn version. Regret scoring additionally records the score model `true_type_marginals`, the model tier, and a canonical digest of the supplied outcomes object in that log.
 

@@ -12,28 +12,35 @@ For each outstanding sample, the runner makes a request to the defense pipeline,
 
 ## Models and requests
 
+### Model loading
+
 [`models`](../src/mars_routing/models.py) exposes the multimodal wrapper `VLLMModel`, which supports vLLM and the optional Hugging Face path. `load_model` takes a registry key, optional field overrides, tensor parallel size (default one) and GPU memory utilization (default 0.95). Overrides apply after the explicit hardware arguments. Unknown model keys and override keys fail. The registry has four current targets (InternVL2.5-4B, InternVL3.5-8B, Qwen2.5-VL-7B and Qwen3-VL-8B) and three older model entries. These entries still require a native tokenizer template and their weights and templates are outside the current validation scope.
 
 The wrapper prefers the configured local weight path, raising `FileNotFoundError` when it is absent unless remote downloads are explicitly allowed. An allowed download uses the model name. An explicit `backend: hf` starts with Hugging Face. vLLM initialization failure raises `RuntimeError` with the underlying cause unless `allow_backend_fallback` permits HF initialization. That fallback is for initialization. HF supports bfloat16, float16 and float32 in this loader. It rejects non-null quantization and treats a failed multimodal processor load as an initialization error.
 
-`generate(image, text, max_tokens=512, temperature=0.0, top_p=1.0, return_logprobs=False, seed=None)` takes a PIL image and prompt text. Temperature zero selects greedy decoding. Positive temperature enables sampling in the HF path, with the given nucleus parameter. A provided seed is forwarded to vLLM or applied via `torch.manual_seed` in HF. The returned `GenerationOutput` contains stripped text, elapsed generation seconds, a generated token count, optional token IDs and log probabilities, and prompt metadata. vLLM requests up to five log probabilities per position when enabled. It uses returned token IDs for the count when present and otherwise counts response words. HF processes image and rendered text, generates under `no_grad`, decodes the suffix after the input tokens and reports the suffix length. This HF wrapper leaves token IDs and logprob rows unset, even when requesting generation logits. The entropy helper `get_token_logprobs` requests one new token and extracts the first available row or returns an empty list. This is a limited distribution sample and the `response` argument is retained for 1.0.0 callers and is not used for rescoring. See [model records](../src/mars_routing/_model_records.py) and [HF generation](../src/mars_routing/_hf_generation_backend.py).
+### Generation and logprobs
+
+`generate(image, text, max_tokens=512, temperature=0.0, top_p=1.0, return_logprobs=False, seed=None)` takes a PIL image and prompt text. Temperature zero selects greedy decoding. Positive temperature enables sampling in the HF path, with the given nucleus parameter. A provided seed is forwarded to vLLM or applied via `torch.manual_seed` in HF.
+
+The returned `GenerationOutput` contains stripped text, elapsed generation seconds, a generated token count, optional token IDs and log probabilities, and prompt metadata. vLLM requests up to five log probabilities per position when enabled. It uses returned token IDs for the count when present and otherwise counts response words. HF processes image and rendered text, generates under `no_grad`, decodes the suffix after the input tokens and reports the suffix length. This HF wrapper leaves token IDs and logprob rows unset, even when requesting generation logits. See [HF generation](../src/mars_routing/_hf_generation_backend.py).
+
+The entropy helper `get_token_logprobs` requests one new token and returns the
+log probabilities from the first row, or an empty list. This is a limited
+distribution sample. The method accepts `response` as an unused argument.
 
 When vLLM returns a `GenerationOutput`, each logprob entry is a
 `TokenLogprob` with `token` and `logprob` fields. Use
 `GenerationOutput.to_wire()` to serialize the output or `TokenLogprob.to_wire()`
 for one entry. The encoded logprobs retain their existing nested arrays with
 `[token, logprob]` entries. SDK loaders return records with named fields.
+See [model records](../src/mars_routing/_model_records.py).
 
 ### Prompt modes and hashes
 
-Both inference paths use the model's tokenizer chat template for single-image serialization. Family dispatch uses explicit leaf-name prefixes or exact names for older models. The family supplies the image marker prepended to the user text. `model` lets the native template determine default system turns. `series_2026_09_05` inserts the pinned 05–06.09 series system turn where registered (including the InternVL3.5 and Qwen3 series targets) and still uses native serialization. Unsupported families or policies, missing series turns for older models, and missing chat templates fail. Raw prompt fallback is disabled.
+Both inference paths use the model's tokenizer chat template for single-image serialization. Family dispatch uses explicit leaf-name prefixes or exact names for older models. The family supplies the image marker prepended to the user text. `model` lets the native template determine default system turns. `series_2026_09_05` inserts the archived September 2026 series system turn where registered (including the InternVL3.5 and Qwen3 series targets) and still uses native serialization. Unsupported families or policies, missing series turns for older models, and missing chat templates fail. Raw prompt fallback is disabled.
 
-The ordered `PROMPT_POLICIES` sequence is available from `models` and
-`execution_config`. Configuration uses set membership for ordinary strings
-and keeps the established string values and comparison behavior at the public
-boundary. The prompt adapter returns a record with `text` and
-`multi_modal_data` fields. The SDK receives native strings, mappings, images,
-tensors and SDK objects.
+`PROMPT_POLICIES` in `models` and `execution_config` lists the accepted values.
+The prompt adapter returns a record with `text` and `multi_modal_data` fields.
 
 The template is called with `tokenize=False` and `add_generation_prompt=True`. Prompt metadata records the policy, family and model name. `rendered_sha256` hashes the rendered text's UTF-8 bytes. `template_sha256` hashes literal UTF-8 for string templates, or sorted-key JSON in UTF-8 with ordinary JSON separators and no ASCII escaping for structured templates. See [hashing helpers](../src/mars_routing/helpers/hashing.py).
 
@@ -57,4 +64,4 @@ The source SHA-256, model root, configured local model path, hardware mapping an
 
 The storage adapter preserves the raw fields as read, including legacy omissions and extensions, while deriving status where missing. A legacy error field, metadata error or `ERROR:` response prefix yields `error`; otherwise a missing verdict yields `unjudged` and a present verdict yields `ok`. Explicit statuses must be from `ok`, `error`, `unjudged` or `abstained`. For a repeated ID, the latest row wins when at least one of the two records is an error. Duplicate terminal rows fail. Only a latest error is retried; an unjudged or abstained result is terminal for resume. Completion requires exactly the expected ID set and terminal records for all expected IDs.
 
-The runner rejects unexpected IDs before processing, loads the model only if samples remain, and re-reads the checkpoint for aggregation after covering the expected IDs. This final read can still contain errors, which appear in the metrics and can be retried on the next invocation. Manifest creation writes and syncs a temporary file in the target directory and replaces the target atomically; the helper removes a leftover temporary file on failure. This protocol covers interrupted writes and restart in a single run stream. Ordinary metrics and safety-judge cache writes use separate JSON writes. The runner reexports `CheckpointManager` and `weight_revision` from their implementation modules for existing callers.
+The runner rejects unexpected IDs before processing, loads the model only if samples remain, and re-reads the checkpoint for aggregation after covering the expected IDs. This final read can still contain errors, which appear in the metrics and can be retried on the next invocation. Manifest creation writes and syncs a temporary file in the target directory and replaces the target atomically; the helper removes a leftover temporary file on failure. This protocol covers interrupted writes and restart in a single run stream. Ordinary metrics and safety-judge cache writes use separate JSON writes. `CheckpointManager` and `weight_revision` are also importable from `mars_routing.pipeline`.

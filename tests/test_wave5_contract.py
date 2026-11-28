@@ -22,7 +22,7 @@ from mars_routing import routing as _routing_example
 from mars_routing.attacks import AttackSample
 from mars_routing.calibration import component_groups
 from mars_routing.defenses import (
-    AdaShield, DefenseBase, DefensePipeline, RapGuard, SmoothVLM, build_defense,
+    AdaShield, DefenseBase, DefensePipeline, PostCheckResult, RapGuard, SmoothVLM, build_defense,
     build_defense_pipeline,
 )
 from mars_routing.errors import (
@@ -414,7 +414,7 @@ class PhaseFailureTest(unittest.TestCase):
                 def post_check(self, ctx, response):
                     if phase == "post_check":
                         raise RuntimeError("broken check")
-                    return response, phase != "remediation"
+                    return PostCheckResult(response, phase != "remediation")
                 def remediate(self, ctx, response):
                     raise RuntimeError("broken repair")
             model = Oracle(["A bicycle."])

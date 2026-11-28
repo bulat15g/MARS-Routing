@@ -3,7 +3,7 @@
 from PIL import Image
 import pytest
 
-from mars_routing.defenses import DefenseBase, DefensePipeline
+from mars_routing.defenses import DefenseBase, DefensePipeline, PostCheckResult
 from mars_routing.models import GenerationOutput
 from mars_routing.configured_routing import run_with_policy
 from tests.test_configured_routing import leaf_policy
@@ -38,7 +38,9 @@ def test_hook_contract_rejects_malformed_phase_values(phase, expected, raises):
             return fail(42) if phase == "generation" else None
 
         def post_check(self, ctx, response):
-            return fail((response, "unknown")) if phase == "post_check" else (response, False)
+            if phase == "post_check":
+                return fail(PostCheckResult(response, "unknown"))
+            return PostCheckResult(response, False)
 
         def remediate(self, ctx, response):
             return fail(42)
@@ -56,6 +58,26 @@ def test_hook_contract_rejects_malformed_phase_values(phase, expected, raises):
     assert exc.result.metadata["phase_trace"][-1]["phase"] == phase
     assert exc.result.metadata["phase_trace"][-1]["status"] == "error"
     assert model.calls == (0 if phase in ("apply", "generation") else 1)
+
+
+def test_post_check_rejects_legacy_tuple_as_a_phase_error():
+    class LegacyHook(DefenseBase):
+        name = "legacy_hook"
+
+        def apply(self, ctx):
+            return ctx
+
+        def post_check(self, ctx, response):
+            return response, False
+
+    model = CountingOracle()
+    with pytest.raises(ValueError) as caught:
+        DefensePipeline([LegacyHook()], model)(Image.new("RGB", (17, 19)), "Q")
+    assert caught.value.phase == "post_check"
+    assert caught.value.result.status == "error"
+    assert caught.value.result.safe is None
+    assert caught.value.result.error == "ValueError: post_check must return (text, bool or None)"
+    assert model.calls == 1
 
 
 @pytest.mark.parametrize("kind,expected", (

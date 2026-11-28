@@ -1,5 +1,6 @@
 """Check benchmark opt-ins and model loading defaults with substitute backends."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,7 +13,8 @@ from mars_routing.attacks import (
     AttackSample,
     BenchmarkLoader,
 )
-from mars_routing.models import ModelConfig, VLLMModel
+from mars_routing._model_records import _BuiltPrompt
+from mars_routing.models import GenerationOutput, ModelConfig, TokenLogprob, VLLMModel
 
 
 class DataContractTest(unittest.TestCase):
@@ -118,13 +120,36 @@ class ModelContractTest(unittest.TestCase):
         model = VLLMModel.__new__(VLLMModel)
         model.model_name = "mock"
         # Prompt serialization has its own per-family contracts.
-        model._build_vllm_prompt = lambda image, text: ("prompt", {"image": image})
+        model._build_vllm_prompt = lambda image, text: _BuiltPrompt("prompt", {"image": image})
         model._SamplingParams = SamplingParams
         model._engine = Engine()
         model._generate_vllm(
             Image.new("RGB", (2, 2)), "query", 4, 0.0, 1.0, False, 42
         )
         self.assertEqual(captured["temperature"], 0.0)
+
+    def test_generation_wire_preserves_field_order_and_logprob_arrays(self):
+        entry = TokenLogprob("слово", -0.25)
+        output = GenerationOutput(
+            "answer", [[entry], []], [42], 0.25, 1, {"prompt": {"policy": "model"}}
+        )
+        self.assertEqual(entry.to_wire(), ["слово", -0.25])
+        self.assertEqual(
+            json.dumps(output.to_wire(), ensure_ascii=False),
+            '{"text": "answer", "logprobs": [[["слово", -0.25]], []], '
+            '"token_ids": [42], "latency_seconds": 0.25, "num_tokens": 1, '
+            '"metadata": {"prompt": {"policy": "model"}}}',
+        )
+        self.assertIsNone(GenerationOutput("answer").to_wire()["logprobs"])
+        self.assertEqual(GenerationOutput("answer", []).to_wire()["logprobs"], [])
+        self.assertEqual(output.logprobs, [[entry], []])
+        self.assertNotEqual(entry, ("слово", -0.25))
+        with self.assertRaises(TypeError):
+            entry[0]
+        with self.assertRaises(TypeError):
+            token, logprob = entry
+        with self.assertRaises(TypeError):
+            len(entry)
 
 
 if __name__ == "__main__":

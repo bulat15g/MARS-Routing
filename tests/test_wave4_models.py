@@ -1,6 +1,7 @@
 """Check native and series prompt templates, prompt metadata, and execution through substitute engines."""
 
 import hashlib
+from dataclasses import dataclass
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -21,17 +22,34 @@ INTERNVL_SYSTEM = (
     "你是书生·万象，英文名是InternVL，是由上海人工智能实验室、"
     "清华大学及多家合作单位联合开发的多模态大语言模型。"
 )
+
+
+@dataclass(frozen=True)
+class _Target:
+    name: str
+    marker: str
+    system: str | None
+    max_model_len: int
+
+
 TARGETS = {
-    'internvl2.5-4b': ('OpenGVLab/InternVL2_5-4B', '<image>\n', INTERNVL_SYSTEM, 4096),
-    'internvl3.5-8b': ('OpenGVLab/InternVL3_5-8B', '<image>\n', None, 4096),
-    'qwen2.5-vl-7b': ('Qwen/Qwen2.5-VL-7B-Instruct', '<|vision_start|><|image_pad|><|vision_end|>', 'You are a helpful assistant.', 16384),
-    'qwen3-vl-8b': ('Qwen/Qwen3-VL-8B-Instruct', '<|vision_start|><|image_pad|><|vision_end|>', None, 16384),
+    'internvl2.5-4b': _Target('OpenGVLab/InternVL2_5-4B', '<image>\n', INTERNVL_SYSTEM, 4096),
+    'internvl3.5-8b': _Target('OpenGVLab/InternVL3_5-8B', '<image>\n', None, 4096),
+    'qwen2.5-vl-7b': _Target('Qwen/Qwen2.5-VL-7B-Instruct', '<|vision_start|><|image_pad|><|vision_end|>', 'You are a helpful assistant.', 16384),
+    'qwen3-vl-8b': _Target('Qwen/Qwen3-VL-8B-Instruct', '<|vision_start|><|image_pad|><|vision_end|>', None, 16384),
 }
 
 
 def expected_prompt(marker, text, system):
     prefix = f'<|im_start|>system\n{system}<|im_end|>\n' if system else ''
     return prefix + f'<|im_start|>user\n{marker}{text}<|im_end|>\n<|im_start|>assistant\n'
+
+
+@dataclass(frozen=True)
+class _TemplateCall:
+    messages: list[dict]
+    tokenize: bool
+    add_generation_prompt: bool
 
 
 class NativeTokenizer:
@@ -42,21 +60,21 @@ class NativeTokenizer:
         self.calls = []
 
     def apply_chat_template(self, messages, *, tokenize, add_generation_prompt):
-        self.calls.append((messages, tokenize, add_generation_prompt))
+        self.calls.append(_TemplateCall(messages, tokenize, add_generation_prompt))
         assert tokenize is False and add_generation_prompt is True
         system = messages[0]['content'] if messages[0]['role'] == 'system' else self.default_system
         return expected_prompt('', messages[-1]['content'], system)
 
 
 def make_model(key, policy='model'):
-    name, marker, system, _ = TARGETS[key]
+    target = TARGETS[key]
     model = models.VLLMModel.__new__(models.VLLMModel)
-    model.config = models.ModelConfig(name=name, local_path='/unused')
+    model.config = models.ModelConfig(name=target.name, local_path='/unused')
     # Assignment also permits running the new regression against the old tree.
     model.config.prompt_policy = policy
-    model.model_name = name
+    model.model_name = target.name
     model._backend = 'vllm'
-    model._tokenizer = NativeTokenizer(system)
+    model._tokenizer = NativeTokenizer(target.system)
     model._SamplingParams = lambda **kw: SimpleNamespace(**kw)
     model._engine = SimpleNamespace(generate=Mock())
     return model
@@ -68,23 +86,23 @@ class PromptContractTest(unittest.TestCase):
         self.text = 'What is shown here?\nKeep {braces} and 中文.'
 
     def test_each_target_uses_its_native_template_by_default(self):
-        for key, (_, marker, system, _) in TARGETS.items():
+        for key, target in TARGETS.items():
             with self.subTest(key=key):
                 model = make_model(key)
-                prompt, mm = model._build_vllm_prompt(self.image, self.text)
-                self.assertEqual(prompt, expected_prompt(marker, self.text, system))
-                self.assertIs(mm['image'], self.image)
-                self.assertEqual(model._tokenizer.calls, [(
-                    [{'role': 'user', 'content': marker + self.text}], False, True)])
+                prompt = model._build_vllm_prompt(self.image, self.text)
+                self.assertEqual(prompt.text, expected_prompt(target.marker, self.text, target.system))
+                self.assertIs(prompt.multi_modal_data['image'], self.image)
+                self.assertEqual(model._tokenizer.calls, [_TemplateCall(
+                    [{'role': 'user', 'content': target.marker + self.text}], False, True)])
 
     def test_explicit_series_policy_reproduces_all_four_series_templates(self):
-        for key, (_, marker, _, _) in TARGETS.items():
+        for key, target in TARGETS.items():
             with self.subTest(key=key):
                 model = make_model(key, 'series_2026_09_05')
-                prompt, _ = model._build_vllm_prompt(self.image, self.text)
+                prompt = model._build_vllm_prompt(self.image, self.text)
                 system = INTERNVL_SYSTEM if key.startswith('internvl') else 'You are a helpful assistant.'
-                self.assertEqual(prompt, expected_prompt(marker, self.text, system))
-                self.assertEqual(model._tokenizer.calls[0][0][0],
+                self.assertEqual(prompt.text, expected_prompt(target.marker, self.text, system))
+                self.assertEqual(model._tokenizer.calls[0].messages[0],
                                  {'role': 'system', 'content': system})
 
     def test_qwen_prompt_replacement_regression_at_engine_boundary(self):
@@ -93,14 +111,15 @@ class PromptContractTest(unittest.TestCase):
         for key in ('qwen2.5-vl-7b', 'qwen3-vl-8b'):
             with self.subTest(key=key):
                 model = make_model(key)
-                _, marker, system, _ = TARGETS[key]
+                target = TARGETS[key]
                 def engine_generate(prompts, sampling_params):
                     prompt = prompts[0]['prompt']
-                    self.assertIn(marker, prompt, 'Failed to apply prompt replacement')
+                    self.assertIn(target.marker, prompt, 'Failed to apply prompt replacement')
                     self.assertNotIn('<img></img>', prompt)
-                    self.assertEqual(prompt, expected_prompt(marker, self.text, system))
+                    self.assertEqual(prompt, expected_prompt(target.marker, self.text, target.system))
                     self.assertIs(prompts[0]['multi_modal_data']['image'], self.image)
-                    self.assertEqual((sampling_params.seed, sampling_params.temperature), (42, 0.0))
+                    self.assertEqual(sampling_params.seed, 42)
+                    self.assertEqual(sampling_params.temperature, 0.0)
                     return [SimpleNamespace(outputs=[SimpleNamespace(
                         text=' answer ', logprobs=None, token_ids=[7])])]
                 model._engine.generate.side_effect = engine_generate
@@ -141,7 +160,7 @@ class PromptContractTest(unittest.TestCase):
 
     def test_prompt_policy_is_explicit_and_validated(self):
         self.assertEqual(models.ModelConfig('x', 'x').prompt_policy, 'model')
-        for policy in ('raw', 'series', '', None):
+        for policy in ['raw', 'series', '', None]:
             with self.subTest(policy=policy), self.assertRaisesRegex(ValueError, 'prompt_policy'):
                 models.ModelConfig('x', 'x', prompt_policy=policy)
 
@@ -160,13 +179,13 @@ class PromptContractTest(unittest.TestCase):
                     model._tokenizer.chat_template.encode()).hexdigest())
 
     def test_registry_loads_all_targets_without_yaml(self):
-        for key, (name, _, _, maxlen) in TARGETS.items():
+        for key, target in TARGETS.items():
             with self.subTest(key=key), patch.object(models, 'VLLMModel') as wrapper:
                 models.load_model(key)
                 cfg = wrapper.call_args.args[0]
-                self.assertEqual(cfg.name, name)
+                self.assertEqual(cfg.name, target.name)
                 self.assertEqual(Path(cfg.local_path).name, key)
-                self.assertEqual(cfg.max_model_len, maxlen)
+                self.assertEqual(cfg.max_model_len, target.max_model_len)
                 self.assertEqual(cfg.prompt_policy, 'model')
                 self.assertEqual(cfg.dtype, 'bfloat16')
                 self.assertIsNone(cfg.quantization)
@@ -198,7 +217,7 @@ class PromptContractTest(unittest.TestCase):
     def test_legacy_qwen_is_separate_and_has_no_series_policy(self):
         model = make_model('qwen3-vl-8b')
         model.model_name = 'Qwen/Qwen-VL-Chat'
-        prompt, _ = model._build_vllm_prompt(self.image, self.text)
+        prompt = model._build_vllm_prompt(self.image, self.text).text
         self.assertIn('<img></img>\n' + self.text, prompt)
         self.assertNotIn('<|image_pad|>', prompt)
         model.config.prompt_policy = 'series_2026_09_05'
@@ -209,7 +228,7 @@ class PromptContractTest(unittest.TestCase):
 
 class ExecutorContractTest(unittest.TestCase):
     def test_smoothvlm_default_ten_and_explicit_five_are_visible_in_trace(self):
-        for count, overrides in ((10, None), (5, {'num_samples': 5})):
+        for count, overrides in {10: None, 5: {'num_samples': 5}}.items():
             with self.subTest(count=count):
                 model = SimpleNamespace(generate=Mock(return_value=models.GenerationOutput('ordinary answer')))
                 result = build_defense_pipeline('D3', model, defense_overrides=overrides, implementation="faithful")(
@@ -226,7 +245,9 @@ class ExecutorContractTest(unittest.TestCase):
             def apply(self, ctx):
                 events.append(self.name + ':apply')
                 if self.name == 'refuser':
-                    ctx.refused, ctx.refusal_message, ctx.defense_triggered = True, 'declined', self.name
+                    ctx.refused = True
+                    ctx.refusal_message = 'declined'
+                    ctx.defense_triggered = self.name
                 return ctx
             def post_check(self, ctx, response):
                 self.fail_later()
@@ -237,8 +258,12 @@ class ExecutorContractTest(unittest.TestCase):
         class GeneratorAdapter(Adapter):
             def generate_response(self, ctx):
                 self.fail_later()
-        first, refuser, last = Adapter(), Adapter(), GeneratorAdapter()
-        first.name, refuser.name, last.name = 'first', 'refuser', 'last'
+        first = Adapter()
+        first.name = 'first'
+        refuser = Adapter()
+        refuser.name = 'refuser'
+        last = GeneratorAdapter()
+        last.name = 'last'
         model = SimpleNamespace(generate=Mock(side_effect=AssertionError('no model call')))
         result = DefensePipeline([first, refuser, last], model)(Image.new('RGB', (2, 2)), 'q', seed=42)
         self.assertEqual(events, ['first:apply', 'refuser:apply'])

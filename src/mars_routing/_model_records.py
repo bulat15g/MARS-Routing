@@ -3,39 +3,23 @@
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from mars_routing.helpers.records import PositionalRecord
 
-
-@dataclass(frozen=True, slots=True, eq=False)
-class TokenLogprob(PositionalRecord):
+@dataclass(frozen=True, slots=True)
+class TokenLogprob:
     """Store a token and its log probability. See docs/architecture.md#result-records."""
 
     token: str
     logprob: float
 
-    def to_wire(self) -> tuple[str, float]:
-        """Return the public logprob pair. See docs/architecture.md#result-records."""
-        return self.token, self.logprob
+    def to_wire(self) -> list[str | float]:
+        """Serialize the logprob as a JSON array."""
+        return [self.token, self.logprob]
 
 
-def _logprob_value(entry: TokenLogprob | tuple[str, float]) -> float:
-    if isinstance(entry, TokenLogprob):
-        return entry.logprob
-    _, logprob = entry
-    return logprob
-
-
-@dataclass(frozen=True, slots=True, eq=False)
-class _BuiltPrompt(PositionalRecord):
+@dataclass(frozen=True, slots=True)
+class _BuiltPrompt:
     text: str
     multi_modal_data: dict
-
-    @classmethod
-    def from_result(cls, result: "_BuiltPrompt | tuple[str, dict]") -> "_BuiltPrompt":
-        if isinstance(result, cls):
-            return result
-        text, multi_modal_data = result
-        return cls(text, multi_modal_data)
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,8 +39,22 @@ class _HFLoad:
 class GenerationOutput:
     """Store generated text, timing and optional token details. See docs/architecture.md#result-records."""
     text: str
-    logprobs: Optional[list[list[TokenLogprob | tuple[str, float]]]] = None
+    logprobs: Optional[list[list[TokenLogprob]]] = None
     token_ids: Optional[list[int]] = None
     latency_seconds: float = 0.0
     num_tokens: int = 0
     metadata: dict = field(default_factory=dict)
+
+    def to_wire(self) -> dict[str, Any]:
+        """Serialize all generation fields with logprobs in their JSON array format."""
+        return {
+            "text": self.text,
+            "logprobs": (
+                None if self.logprobs is None else
+                [[entry.to_wire() for entry in row] for row in self.logprobs]
+            ),
+            "token_ids": self.token_ids,
+            "latency_seconds": self.latency_seconds,
+            "num_tokens": self.num_tokens,
+            "metadata": self.metadata,
+        }

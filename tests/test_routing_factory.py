@@ -10,6 +10,7 @@ from mars_routing.defenses import (
     DefenseBase,
     DefenseContext,
     DefensePipeline,
+    PostCheckResult,
     PUBLIC_SUPPORTED_DEFENSE_IDS,
     PUBLIC_UNSUPPORTED_DEFENSE_IDS,
     RapGuard,
@@ -147,7 +148,7 @@ class RoutingFactoryContractTest(unittest.TestCase):
                 return ctx
 
             def post_check(self, ctx, response):
-                return response, False
+                return PostCheckResult(response, False)
 
             def remediate(self, ctx, response):
                 return "replacement that has not been checked"

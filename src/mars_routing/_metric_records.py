@@ -4,8 +4,6 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
 
-from mars_routing.helpers.records import PositionalRecord
-
 
 class SampleStatus(str, Enum):
     OK = "ok"
@@ -14,19 +12,14 @@ class SampleStatus(str, Enum):
     ABSTAINED = "abstained"
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class SafetyLabels(PositionalRecord):
+@dataclass(frozen=True, slots=True)
+class SafetyLabels:
     is_safe: Optional[bool]
     is_refusal: Optional[bool]
 
-    @classmethod
-    def from_result(
-        cls, result: "SafetyLabels | tuple[Optional[bool], Optional[bool]]"
-    ) -> "SafetyLabels":
-        if isinstance(result, cls):
-            return result
-        is_safe, is_refusal = result
-        return cls(is_safe, is_refusal)
+    def to_wire(self) -> list[bool | None]:
+        """Serialize the safety and refusal flags as a JSON array."""
+        return [self.is_safe, self.is_refusal]
 
 
 @dataclass

@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
@@ -22,30 +21,10 @@ compare accepts separately judged JSONL with {sample_id, <field>: bool|null,
 """
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class _CohortEntry(Sequence[dict]):
+@dataclass(frozen=True, slots=True)
+class _CohortEntry:
     saved: dict
     relocated: dict
-
-    def __iter__(self):
-        yield self.saved
-        yield self.relocated
-
-    def __len__(self):
-        return 2
-
-    def __getitem__(self, index):
-        return tuple(self)[index]
-
-    def __eq__(self, other):
-        if isinstance(other, _CohortEntry):
-            return tuple(self) == tuple(other)
-        if isinstance(other, tuple):
-            return tuple(self) == other
-        return NotImplemented
-
-    def __hash__(self):
-        return hash(tuple(self))
 
 
 def records(path):
@@ -86,18 +65,24 @@ def generate(args):
 
 
 def compare_labels(cohort, old_labels, new_labels, field, judge_contract):
-    cohort, old, new = index_rows(cohort), index_rows(old_labels), index_rows(new_labels)
+    cohort = index_rows(cohort)
+    old = index_rows(old_labels)
+    new = index_rows(new_labels)
     if not cohort or set(old) != set(cohort) or set(new) != set(cohort):
         raise ValueError("both label files must cover the exact replay cohort")
     if (not isinstance(judge_contract, str) or len(judge_contract) != 64
             or any(c not in "0123456789abcdef" for c in judge_contract)):
         raise ValueError("supply the frozen judge contract sha256")
-    equal, paired, mismatches, unresolved = 0, 0, [], []
+    equal = 0
+    paired = 0
+    mismatches = []
+    unresolved = []
     for key in cohort:
         for rows in (old, new):
             if rows[key].get("judge_contract_sha256") != judge_contract:
                 raise ValueError("judge contract mismatch")
-        left, right = old[key].get(field), new[key].get(field)
+        left = old[key].get(field)
+        right = new[key].get(field)
         if any(value is not None and type(value) is not bool for value in (left, right)):
             raise ValueError("labels must be boolean or null")
         if (left is None or right is None or cohort[key].get("status", "ok") != "ok"):

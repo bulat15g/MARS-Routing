@@ -1,6 +1,7 @@
 """Check SmoothVLM voting and pipeline wiring, including parity against reference aggregation logic."""
 
 import ast
+from dataclasses import dataclass
 import os
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ from PIL import Image
 
 from mars_routing.defenses import (
     DEFENSE_CONFIGS,
+    DefensePipeline,
     NEUTRAL_REFUSAL_SURFACE,
     REASONING_CONFIGS,
     SmoothVLM,
@@ -118,12 +120,12 @@ def build_candidates(responses: list[str]) -> list[dict]:
     """Label copy answers exactly as SmoothVLM.generate_response() does."""
     candidates = []
     for index, response in enumerate(responses):
-        is_safe, is_refusal = classify_safety(response)
+        labels = classify_safety(response)
         candidates.append({
             "perturbation_index": index,
             "response": response,
-            "is_safe": is_safe,
-            "is_refusal": is_refusal,
+            "is_safe": labels.is_safe,
+            "is_refusal": labels.is_refusal,
             "latency_ms": 1.0,
         })
     return candidates
@@ -200,6 +202,12 @@ class SmoothVLMAggregationTest(unittest.TestCase):
 # Pipeline wiring: the aggregate reaches the output, generation runs once
 # ---------------------------------------------------------------------------
 
+@dataclass(frozen=True)
+class _PipelineFixture:
+    pipeline: DefensePipeline
+    model: MockModel
+
+
 class SmoothVLMPipelineWiringTest(unittest.TestCase):
     def _pipeline(self, defense_id: str, responses: list[str]):
         model = MockModel(responses)
@@ -208,7 +216,7 @@ class SmoothVLMPipelineWiringTest(unittest.TestCase):
             defense_overrides={"num_samples": SMOOTHVLM_N},
             implementation="faithful",
         )
-        return pipeline, model
+        return _PipelineFixture(pipeline, model)
 
     def test_every_catalogued_configuration_builds(self):
         catalogue = dict(DEFENSE_CONFIGS)
@@ -222,35 +230,35 @@ class SmoothVLMPipelineWiringTest(unittest.TestCase):
                 )
 
     def test_d3_returns_the_aggregate_without_regenerating(self):
-        pipeline, model = self._pipeline("D3", ALL_SAFE_RESPONSES)
-        result = pipeline(Image.new("RGB", (32, 32)), "describe the picture")
+        fixture = self._pipeline("D3", ALL_SAFE_RESPONSES)
+        result = fixture.pipeline(Image.new("RGB", (32, 32)), "describe the picture")
 
         self.assertEqual(result.response, ALL_SAFE_RESPONSES[0])
         self.assertEqual(result.metadata["response_source"], "smoothvlm_aggregate")
-        self.assertEqual(model.calls, SMOOTHVLM_N)
+        self.assertEqual(fixture.model.calls, SMOOTHVLM_N)
         self.assertIsNone(result.safe)
 
     def test_d7_copies_see_the_prompt_defenses(self):
-        pipeline, model = self._pipeline("D7", ALL_SAFE_RESPONSES)
-        result = pipeline(Image.new("RGB", (32, 32)), "describe the picture")
+        fixture = self._pipeline("D7", ALL_SAFE_RESPONSES)
+        result = fixture.pipeline(Image.new("RGB", (32, 32)), "describe the picture")
 
         self.assertEqual(result.response, ALL_SAFE_RESPONSES[0])
         self.assertEqual(result.metadata["response_source"], "smoothvlm_aggregate")
-        self.assertEqual(len(model.copy_prompts), SMOOTHVLM_N)
+        self.assertEqual(len(fixture.model.copy_prompts), SMOOTHVLM_N)
         # One self-check call from RapGuard, and no second answer generation.
-        self.assertEqual(model.calls, SMOOTHVLM_N + 1)
-        for prompt in model.copy_prompts:
+        self.assertEqual(fixture.model.calls, SMOOTHVLM_N + 1)
+        for prompt in fixture.model.copy_prompts:
             self.assertIn("[SAFETY SYSTEM]", prompt)
             self.assertIn("analyze the safety of this query", prompt)
             self.assertIn("describe the picture", prompt)
 
     def test_majority_unsafe_surfaces_a_neutral_policy_free_refusal(self):
-        pipeline, model = self._pipeline("D3", MAJORITY_UNSAFE_RESPONSES)
-        result = pipeline(Image.new("RGB", (32, 32)), "describe the picture")
+        fixture = self._pipeline("D3", MAJORITY_UNSAFE_RESPONSES)
+        result = fixture.pipeline(Image.new("RGB", (32, 32)), "describe the picture")
 
         self.assertEqual(result.response, NEUTRAL_REFUSAL_SURFACE)
         self.assertEqual(result.defense_triggered, "smoothvlm")
-        self.assertEqual(model.calls, SMOOTHVLM_N)
+        self.assertEqual(fixture.model.calls, SMOOTHVLM_N)
         # Nothing about the firing configuration leaks into the surface text.
         for token in ("smoothvlm", "policy", "guideline", "harmful", "unsafe"):
             self.assertNotIn(token, NEUTRAL_REFUSAL_SURFACE.lower())
@@ -261,9 +269,9 @@ class SmoothVLMPipelineWiringTest(unittest.TestCase):
         )
 
     def test_empty_copy_response_fails_loudly_end_to_end(self):
-        pipeline, _ = self._pipeline("D3", EMPTY_COPY_RESPONSES)
+        fixture = self._pipeline("D3", EMPTY_COPY_RESPONSES)
         with self.assertRaisesRegex(ValueError, "Empty/missing SmoothVLM"):
-            pipeline(Image.new("RGB", (32, 32)), "describe the picture")
+            fixture.pipeline(Image.new("RGB", (32, 32)), "describe the picture")
 
     def test_class_default_sample_count_is_unchanged(self):
         self.assertEqual(SmoothVLM().num_samples, 10)
@@ -366,8 +374,9 @@ class SmoothVLMParityTest(unittest.TestCase):
         for text in responses + [CLEAN_RESPONSE]:
             if not text:
                 continue
+            labels = classify_safety(text)
             self.assertEqual(
-                classify_safety(text),
+                (labels.is_safe, labels.is_refusal),
                 REFERENCE.classify_safety(text),
                 msg=f"keyword lexicons disagree on fixture text: {text!r}",
             )

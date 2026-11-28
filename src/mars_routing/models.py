@@ -13,9 +13,6 @@ from mars_routing._model_records import (
     GenerationOutput as GenerationOutput,
     TokenLogprob as TokenLogprob,
     _BuiltPrompt,
-    _HFLoad,
-    _VLLMLoad,
-    _logprob_value,
 )
 from mars_routing.errors import InvalidConfigError
 from mars_routing.execution_config import (
@@ -101,11 +98,8 @@ class VLLMModel:
         try:
             backend = importlib.import_module("mars_routing._vllm_backend")
             loaded = backend.load_engine(config, model_path)
-            if isinstance(loaded, _VLLMLoad):
-                self._engine = loaded.engine
-                self._SamplingParams = loaded.sampling_params
-            else:
-                self._engine, self._SamplingParams = loaded
+            self._engine = loaded.engine
+            self._SamplingParams = loaded.sampling_params
             self._backend = "vllm"
             logger.info("Model {} loaded successfully via vLLM", config.name)
 
@@ -127,12 +121,9 @@ class VLLMModel:
         """Initialize the Hugging Face backend. See docs/execution.md#models-and-requests."""
         backend = importlib.import_module("mars_routing._hf_backend")
         loaded = backend.load_model(config, model_path)
-        if isinstance(loaded, _HFLoad):
-            self._tokenizer = loaded.tokenizer
-            self._hf_model = loaded.model
-            self._processor = loaded.processor
-        else:
-            self._tokenizer, self._hf_model, self._processor = loaded
+        self._tokenizer = loaded.tokenizer
+        self._hf_model = loaded.model
+        self._processor = loaded.processor
         self._backend = "hf"
         logger.info("Model {} loaded via HF Transformers", config.name)
 
@@ -172,7 +163,7 @@ class VLLMModel:
             seed=seed,
         )
 
-        prompt = _BuiltPrompt.from_result(self._build_vllm_prompt(image, text))
+        prompt = self._build_vllm_prompt(image, text)
 
         t0 = time.perf_counter()
         outputs = self._engine.generate(
@@ -191,7 +182,7 @@ class VLLMModel:
         if return_logprobs and output.logprobs:
             logprobs_data = [
                 [
-                    TokenLogprob(str(tok), float(getattr(lp, "logprob", lp))).to_wire()
+                    TokenLogprob(str(tok), float(getattr(lp, "logprob", lp)))
                     for tok, lp in lp_dict.items()
                 ]
                 for lp_dict in output.logprobs
@@ -260,7 +251,7 @@ class VLLMModel:
         )
         if output.logprobs:
             first = output.logprobs[0]
-            return [_logprob_value(entry) for entry in first] if first else []
+            return [entry.logprob for entry in first] if first else []
         return []
 
 

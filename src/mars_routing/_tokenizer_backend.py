@@ -6,7 +6,6 @@ import transformers
 from PIL import Image
 
 from mars_routing import models
-from mars_routing._model_records import _BuiltPrompt
 from mars_routing.helpers.hashing import sha256_text
 from mars_routing.helpers.json_io import read_json
 
@@ -35,7 +34,7 @@ def check_templates(models_dir: Path, reference_path: Path) -> dict:
             built = model._build_vllm_prompt(
                 Image.new('RGB', (1, 1)), 'What is shown here?',
             )
-            prompt = _BuiltPrompt.from_result(built).text
+            prompt = built.text
             expected = reference[key][reference_field]
             results[key][policy] = {
                 'equal': prompt == expected,

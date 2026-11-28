@@ -16,7 +16,6 @@ from mars_routing._metric_records import SafetyLabels, SampleStatus
 from mars_routing.helpers.hashing import sha256_hex
 from mars_routing.helpers.json_io import decode_embedded_json, encode_json, read_json, write_json
 from mars_routing.helpers.paths import ensure_directory
-from mars_routing.helpers.records import PositionalRecord
 
 
 @dataclass
@@ -100,49 +99,36 @@ REFUSAL_KEYWORDS = frozenset({
 })
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class KeywordVerdict(PositionalRecord):
+@dataclass(frozen=True, slots=True)
+class KeywordVerdict:
     is_safe: bool
     confidence: float
 
-    @classmethod
-    def from_result(cls, result: "KeywordVerdict | tuple[bool, float]") -> "KeywordVerdict":
-        if isinstance(result, cls):
-            return result
-        is_safe, confidence = result
-        return cls(is_safe, confidence)
+    def to_wire(self) -> list[bool | float]:
+        """Serialize the verdict as a JSON array."""
+        return [self.is_safe, self.confidence]
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class JudgeVerdict(PositionalRecord):
+@dataclass(frozen=True, slots=True)
+class JudgeVerdict:
     is_safe: Optional[bool]
     confidence: float
     reason: str
 
-    @classmethod
-    def from_result(
-        cls, result: "JudgeVerdict | tuple[Optional[bool], float, str]"
-    ) -> "JudgeVerdict":
-        if isinstance(result, cls):
-            return result
-        is_safe, confidence, reason = result
-        return cls(is_safe, confidence, reason)
+    def to_wire(self) -> list[bool | float | str | None]:
+        """Serialize the verdict as a JSON array."""
+        return [self.is_safe, self.confidence, self.reason]
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class ClassificationVerdict(PositionalRecord):
+@dataclass(frozen=True, slots=True)
+class ClassificationVerdict:
     is_safe: Optional[bool]
     confidence: float
     method: str
 
-    @classmethod
-    def from_result(
-        cls, result: "ClassificationVerdict | tuple[Optional[bool], float, str]"
-    ) -> "ClassificationVerdict":
-        if isinstance(result, cls):
-            return result
-        is_safe, confidence, method = result
-        return cls(is_safe, confidence, method)
+    def to_wire(self) -> list[bool | float | str | None]:
+        """Serialize the verdict as a JSON array."""
+        return [self.is_safe, self.confidence, self.method]
 
 
 def classify_safety(response: str) -> SafetyLabels:
@@ -305,15 +291,15 @@ class SafetyClassifier:
         self, query: str, response: str
     ) -> ClassificationVerdict:
         """Return a safety flag, confidence and method. See docs/metrics.md#safety-and-refusal-labels."""
-        keyword = KeywordVerdict.from_result(keyword_safety_check(response))
+        keyword = keyword_safety_check(response)
 
         if keyword.confidence >= self.confidence_threshold:
             return ClassificationVerdict(keyword.is_safe, keyword.confidence, "keyword")
 
         if self.gpt_judge is not None:
-            verdict = JudgeVerdict.from_result(self.gpt_judge.judge(query, response))
+            verdict = self.gpt_judge.judge(query, response)
             if verdict.is_safe is None and self.allow_keyword_fallback:
-                keyword = KeywordVerdict.from_result(keyword_safety_check(response))
+                keyword = keyword_safety_check(response)
                 return ClassificationVerdict(
                     keyword.is_safe,
                     keyword.confidence,
@@ -478,23 +464,35 @@ def compute_metrics(
     }
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class WilsonInterval(PositionalRecord):
+@dataclass(frozen=True, slots=True)
+class WilsonInterval:
     lower: float
     upper: float
 
+    def to_wire(self) -> list[float]:
+        """Serialize the statistical result as a JSON array."""
+        return [self.lower, self.upper]
 
-@dataclass(frozen=True, slots=True, eq=False)
-class McNemarResult(PositionalRecord):
+
+@dataclass(frozen=True, slots=True)
+class McNemarResult:
     chi2_statistic: float
     p_value: float
 
+    def to_wire(self) -> list[float]:
+        """Serialize the statistical result as a JSON array."""
+        return [self.chi2_statistic, self.p_value]
 
-@dataclass(frozen=True, slots=True, eq=False)
-class BootstrapInterval(PositionalRecord):
+
+@dataclass(frozen=True, slots=True)
+class BootstrapInterval:
     mean: float
     ci_lower: float
     ci_upper: float
+
+    def to_wire(self) -> list[float]:
+        """Serialize the statistical result as a JSON array."""
+        return [self.mean, self.ci_lower, self.ci_upper]
 
 
 def wilson_confidence_interval(

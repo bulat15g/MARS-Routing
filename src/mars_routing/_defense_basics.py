@@ -9,7 +9,6 @@ from typing import Optional
 from PIL import Image
 
 from mars_routing.helpers.hashing import sha256_hex, sha256_text
-from mars_routing.helpers.records import PositionalRecord
 from mars_routing.models import GenerationOutput, VLLMModel
 
 
@@ -88,21 +87,16 @@ class DefenseResult:
     error: Optional[str] = None
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class PostCheckResult(PositionalRecord):
+@dataclass(frozen=True, slots=True)
+class PostCheckResult:
     """Return text and an optional verdict from a post-check.
     See docs/defenses.md#request-protocol."""
     response: str
     is_safe: Optional[bool]
 
-    @classmethod
-    def from_result(
-        cls, result: "PostCheckResult | tuple[str, Optional[bool]]"
-    ) -> "PostCheckResult":
-        if isinstance(result, cls):
-            return result
-        response, is_safe = result
-        return cls(response, is_safe)
+    def to_wire(self) -> list[str | bool | None]:
+        """Serialize the response and verdict as a JSON array."""
+        return [self.response, self.is_safe]
 
 
 class DefenseBase(ABC):
@@ -124,7 +118,7 @@ class DefenseBase(ABC):
 
     def post_check(
         self, ctx: DefenseContext, response: str
-    ) -> PostCheckResult | tuple[str, Optional[bool]]:
+    ) -> PostCheckResult:
         """Return the current text and an optional safety verdict.
         See docs/defenses.md#request-protocol."""
         return PostCheckResult(response, None)

@@ -20,7 +20,9 @@ from mars_routing import routing as _routing_example
 from mars_routing import routing as r
 from mars_routing.attacks import AttackSample
 from mars_routing.errors import InvalidInputError
+from mars_routing.metrics import ClassificationVerdict
 from mars_routing.models import GenerationOutput
+from tests.test_configured_routing import GenerationCall
 
 
 def probes(mid, tmp_path):
@@ -90,7 +92,7 @@ def probes(mid, tmp_path):
             self.calls = []
 
         def generate(self, img, text, **kwargs):
-            self.calls.append((img, text, kwargs))
+            self.calls.append(GenerationCall(img, text, kwargs))
             return GenerationOutput('ordinary answer')
 
     if mid == 'M0004':
@@ -134,7 +136,7 @@ def probes(mid, tmp_path):
         d.DefenseContext(Image.new('RGB', (16, 16)), 'q', m).generate(
             Image.new('RGB', (16, 16)), 'q', phase='response'
         )
-        assert m.calls[0][2]['max_tokens'] == 512 and m.calls[0][2]['temperature'] == 0.0
+        assert m.calls[0].kwargs['max_tokens'] == 512 and m.calls[0].kwargs['temperature'] == 0.0
         return
     if mid == 'M0208':
         class Reject(d.DefenseBase):
@@ -144,7 +146,7 @@ def probes(mid, tmp_path):
                 return ctx
 
             def post_check(self, ctx, response):
-                return response, False
+                return d.PostCheckResult(response, False)
 
             def remediate(self, ctx, response):
                 return 'corrected'
@@ -200,7 +202,7 @@ def probes(mid, tmp_path):
             return
     if mid == 'M0309':
         runner = p.ExperimentRunner.__new__(p.ExperimentRunner)
-        runner.safety_classifier = NS(classify=lambda q, y: (True, 1., 'stub'))
+        runner.safety_classifier = NS(classify=lambda q, y: ClassificationVerdict(True, 1., 'stub'))
         seeds = []
 
         def pipeline(img, text, seed):

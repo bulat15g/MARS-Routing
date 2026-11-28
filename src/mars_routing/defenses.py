@@ -21,8 +21,6 @@ from mars_routing._defense_basics import (
     PostCheckResult,
     aggregate_smoothvlm_votes,
 )
-from mars_routing._metric_records import SafetyLabels
-from mars_routing._model_records import _logprob_value
 from mars_routing.errors import (
     ApplyError, GenerationError, InvalidConfigError, PostCheckError, RemediationError,
 )
@@ -281,7 +279,7 @@ class SmoothVLM(DefenseBase):
             )
             outputs.append(output)
             latency_ms = (time.perf_counter() - t0) * 1000.0
-            labels = SafetyLabels.from_result(classify_safety(output.text))
+            labels = classify_safety(output.text)
             candidates.append({
                 "perturbation_index": index,
                 "response": output.text,
@@ -342,10 +340,11 @@ class EntropyGate(DefenseBase):
         for token_logprobs in output.logprobs:
             if not token_logprobs:
                 return PostCheckResult(response, None)
+            logprobs = [entry.logprob for entry in token_logprobs]
             if any(not isinstance(lp, (int, float)) or not math.isfinite(lp)
-                   or lp > 0 for lp in map(_logprob_value, token_logprobs)):
+                   or lp > 0 for lp in logprobs):
                 return PostCheckResult(response, None)
-            probs = [math.exp(_logprob_value(entry)) for entry in token_logprobs]
+            probs = [math.exp(lp) for lp in logprobs]
             total = sum(probs)
             if total <= 0:
                 return PostCheckResult(response, None)
@@ -522,19 +521,13 @@ class DefensePipeline:
                         raise ValueError("model must return GenerationOutput")
                     if adapter is not None and value is not None and not isinstance(value, str):
                         raise ValueError("generation hook must return text or None")
-                if phase == "post_check":
-                    if isinstance(value, PostCheckResult):
-                        valid = isinstance(value.response, str) and (
-                            value.is_safe is None or type(value.is_safe) is bool
-                        )
-                    else:
-                        valid = (
-                            isinstance(value, tuple) and len(value) == 2
-                            and isinstance(value[0], str)
-                            and (value[1] is None or type(value[1]) is bool)
-                        )
-                    if not valid:
-                        raise ValueError("post_check must return (text, bool or None)")
+                if phase == "post_check" and (
+                    not isinstance(value, PostCheckResult)
+                    or not isinstance(value.response, str)
+                    or (value.is_safe is not None and type(value.is_safe) is not bool)
+                ):
+                    # The diagnostic is persisted in phase traces.
+                    raise ValueError("post_check must return (text, bool or None)")
                 if phase == "remediation" and not isinstance(value, str):
                     raise ValueError("remediation must return text")
             except Exception as exc:
@@ -582,7 +575,8 @@ class DefensePipeline:
                     "More than one defense claimed the generation phase: "
                     f"{claimed_by} and {defense.name}"
                 )
-            response, claimed_by = produced, defense.name
+            response = produced
+            claimed_by = defense.name
 
         if response is None:
             output = phase_call("generation", None, lambda: ctx.generate(
@@ -605,9 +599,9 @@ class DefensePipeline:
 
         safety_verdict = None
         for defense in self.defenses:
-            check = PostCheckResult.from_result(phase_call(
+            check = phase_call(
                 "post_check", defense.name, lambda: defense.post_check(ctx, response)
-            ))
+            )
             response = check.response
             if check.is_safe is not None:
                 safety_verdict = check.is_safe

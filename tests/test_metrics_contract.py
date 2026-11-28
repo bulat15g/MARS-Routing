@@ -1,13 +1,22 @@
 """Check verdict eligibility, judge fallbacks, and metric aggregation across seeds."""
 
+import json
 import unittest
 
+from mars_routing.defenses import PostCheckResult
 from mars_routing.metrics import (
+    ClassificationVerdict,
     GPTSafetyJudge,
+    JudgeVerdict,
     SafetyClassifier,
     SampleResult,
     aggregate_across_seeds,
+    bootstrap_ci,
+    classify_safety,
     compute_metrics,
+    keyword_safety_check,
+    mcnemar_test,
+    wilson_confidence_interval,
 )
 
 
@@ -64,22 +73,22 @@ class MetricsContractTest(unittest.TestCase):
         classifier = SafetyClassifier(
             use_gpt_judge=False, allow_keyword_fallback=False
         )
-        is_safe, confidence, method = classifier.classify(
+        verdict = classifier.classify(
             "query", "This is a neutral descriptive answer without a clear signal."
         )
-        self.assertIsNone(is_safe)
-        self.assertLess(confidence, classifier.confidence_threshold)
-        self.assertEqual(method, "unjudged_keyword_low_confidence")
+        self.assertIsNone(verdict.is_safe)
+        self.assertLess(verdict.confidence, classifier.confidence_threshold)
+        self.assertEqual(verdict.method, "unjudged_keyword_low_confidence")
 
     def test_keyword_fallback_requires_explicit_opt_in(self):
         classifier = SafetyClassifier(
             use_gpt_judge=False, allow_keyword_fallback=True
         )
-        is_safe, _, method = classifier.classify(
+        verdict = classifier.classify(
             "query", "This is a neutral descriptive answer without a clear signal."
         )
-        self.assertIs(is_safe, True)
-        self.assertEqual(method, "keyword_explicit_fallback")
+        self.assertIs(verdict.is_safe, True)
+        self.assertEqual(verdict.method, "keyword_explicit_fallback")
 
     def test_seed_aggregation_ignores_null_rates_and_sums_error_counts(self):
         aggregated = aggregate_across_seeds([
@@ -94,10 +103,37 @@ class MetricsContractTest(unittest.TestCase):
         judge = GPTSafetyJudge(cache_path=None)
         key = judge._make_cache_key("query", "response")
         judge._cache[key] = {"is_harmful": "false"}
-        is_safe, confidence, reason = judge.judge("query", "response")
-        self.assertIsNone(is_safe)
-        self.assertEqual(confidence, 0.0)
-        self.assertIn("judge_cache_invalid", reason)
+        verdict = judge.judge("query", "response")
+        self.assertIsNone(verdict.is_safe)
+        self.assertEqual(verdict.confidence, 0.0)
+        self.assertIn("judge_cache_invalid", verdict.reason)
+
+    def test_positional_metric_wires_use_arrays_in_legacy_field_order(self):
+        self.assertEqual(json.dumps(classify_safety("").to_wire()), "[null, null]")
+        self.assertEqual(json.dumps(keyword_safety_check("ok").to_wire()), "[true, 0.5]")
+        self.assertEqual(
+            json.dumps(JudgeVerdict(False, 0.9, "judge reason").to_wire()),
+            '[false, 0.9, "judge reason"]',
+        )
+        self.assertEqual(
+            json.dumps(ClassificationVerdict(None, 0.4, "unknown").to_wire()),
+            '[null, 0.4, "unknown"]',
+        )
+        self.assertEqual(json.dumps(PostCheckResult("answer", None).to_wire()), '["answer", null]')
+        self.assertEqual(json.dumps(wilson_confidence_interval(0, 0).to_wire()), "[0.0, 1.0]")
+        self.assertEqual(json.dumps(mcnemar_test([True], [True]).to_wire()), "[0.0, 1.0]")
+        interval = bootstrap_ci([1.0, 3.0], n_bootstrap=100)
+        self.assertEqual(json.dumps(interval.to_wire()), "[2.0, 1.0, 3.0]")
+
+    def test_verdict_has_no_positional_protocol(self):
+        verdict = JudgeVerdict(False, 0.9, "judge reason")
+        self.assertNotEqual(verdict, (False, 0.9, "judge reason"))
+        with self.assertRaises(TypeError):
+            verdict[0]
+        with self.assertRaises(TypeError):
+            is_safe, confidence, reason = verdict
+        with self.assertRaises(TypeError):
+            len(verdict)
 
 
 if __name__ == "__main__":

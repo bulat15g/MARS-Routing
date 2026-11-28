@@ -1,10 +1,37 @@
 """Count finite routing and execution domains and check the traces for distinct calls and route replacements."""
 
 import json
+from dataclasses import dataclass, replace
 from itertools import product
 
 from tests import semantic_reference as spec
 from tests import test_wave7_semantics as w7
+
+
+@dataclass(frozen=True, order=True)
+class _ExecutionCase:
+    profile: str
+    did: int
+    tape: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class _OriginalExecution:
+    profile: str
+    image_index: int
+    query_index: int
+    seed: int
+    did: int
+    tape: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class _SelectionCase:
+    cell: tuple[str, str]
+    did: int
+    mode: str
+    budget: float | None
+    values: tuple[float, ...] | None = None
 
 
 def infinite_tape_key(tape):
@@ -20,17 +47,17 @@ def test_distinct_original_domain_counts():
     # A call is identified by all its explicit arguments. Trailing ordinary
     # symbols represent the same infinite tape as the oracle's continuation.
     first = {
-        (profile, image, query, seed, did, tape)
+        _OriginalExecution(profile, image, query, seed, did, tape)
         for profile, image, query, seed, did, tape in product(
             ('measured', 'faithful'), range(2), range(2), (19, 2**32 - 1), range(8), t3
         )
     }
-    first_infinite = {key[:-1] + (infinite_tape_key(key[-1]),) for key in first}
+    first_infinite = {replace(case, tape=infinite_tape_key(case.tape)) for case in first}
     second = {
-        (cell, did, mode, budget, values)
+        _SelectionCase(cell, did, mode, budget, values)
         for values in product((0., 1.), repeat=8)
         for cell, did, mode, budget in product(
-            spec.CELLS, range(8), ('assigned', 'covering'), (None, 0., .5, 1.)
+            spec.CELLS, range(8), ('assigned', 'covering'), [None, 0., .5, 1.]
         )
     }
     selects = {}
@@ -39,9 +66,9 @@ def test_distinct_original_domain_counts():
     indices = executed = infeasible_indices = 0
     costs = dict(enumerate(map(float, range(8))))
     for cell, did, mode, budget in product(
-        spec.CELLS, range(8), ('assigned', 'covering'), (None, 0., .5, 7.)
+        spec.CELLS, range(8), ('assigned', 'covering'), [None, 0., .5, 7.]
     ):
-        key = (cell, did, mode, budget)
+        key = _SelectionCase(cell, did, mode, budget)
         expected = spec.select(*cell, dict.fromkeys(spec.CELLS, did), mode, budget, costs)
         actual = w7.implementation_select(*cell, dict.fromkeys(spec.CELLS, did), mode, budget, costs)
         assert actual == expected
@@ -50,13 +77,13 @@ def test_distinct_original_domain_counts():
             indices += 1
             if type(actual) is int:
                 executed += 1
-                executions.add((profile, actual, tape))
-                infinite_executions.add((profile, actual, infinite_tape_key(tape)))
+                executions.add(_ExecutionCase(profile, actual, tape))
+                infinite_executions.add(_ExecutionCase(profile, actual, infinite_tape_key(tape)))
             else:
                 infeasible_indices += 1
-    # Execute every distinct argument tuple once; Select is outside tape loops.
-    for profile, did, tape in sorted(executions):
-        w7.assert_trace(w7.fixtures()[0], 'Q {query}', profile, did, tape)
+    # Execute every distinct execution case once; Select is outside tape loops.
+    for case in sorted(executions):
+        w7.assert_trace(w7.fixtures()[0], 'Q {query}', case.profile, case.did, case.tape)
     assert len(first) == 51200 and len(first_infinite) == 43904
     assert len(second) == 196608
     assert len(selects) == 768 and len(executions) == 912 and len(infinite_executions) == 784
@@ -90,7 +117,7 @@ def test_nonconstant_covering_replacement_is_executed():
     executions = {}
     tapes = tuple(w7.words(2))
     for offset, cell, mode, budget in product(
-        range(8), spec.CELLS, ('assigned', 'covering'), (None, .5, 1., 2., 7.)
+        range(8), spec.CELLS, ('assigned', 'covering'), [None, .5, 1., 2., 7.]
     ):
         table = {key: (index + offset) % 8 for index, key in enumerate(spec.CELLS)}
         assert len(set(table.values())) == 8
@@ -104,7 +131,7 @@ def test_nonconstant_covering_replacement_is_executed():
                 swaps += 1
             for profile, tape in product(('measured', 'faithful'), tapes):
                 executed_indices += 1
-                key = (profile, actual, tape)
+                key = _ExecutionCase(profile, actual, tape)
                 if key not in executions:
                     executions[key] = w7.assert_trace(
                         w7.fixtures()[0], 'Q {query}', profile, actual, tape

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import torch
 
-from mars_routing._model_records import GenerationOutput, _BuiltPrompt
+from mars_routing._model_records import GenerationOutput
 
 if TYPE_CHECKING:
     from mars_routing.models import VLLMModel
@@ -19,7 +19,7 @@ def generate(
     if seed is not None:
         torch.manual_seed(seed)
 
-    prompt = _BuiltPrompt.from_result(model._build_vllm_prompt(image, text))
+    prompt = model._build_vllm_prompt(image, text)
     if model._processor is not None:
         inputs = model._processor(
             images=image, text=prompt.text, return_tensors="pt"

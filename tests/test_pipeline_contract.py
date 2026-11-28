@@ -60,30 +60,30 @@ class PipelineContractTest(unittest.TestCase):
     def test_checkpoint_retry_uses_latest_record_and_errors_do_not_complete(self):
         with tempfile.TemporaryDirectory() as tmp:
             manager = CheckpointManager(tmp)
-            key = ("model", "D0", "bench", 42)
-            manager.save_result(*key, {"sample_id": "s1", "status": "error"})
-            self.assertFalse(manager.is_completed(*key, expected_samples={"s1"}))
-            self.assertEqual(manager.get_completed_ids(*key), set())
+            key = dict(model="model", defense_id="D0", benchmark="bench", seed=42)
+            manager.save_result(result={"sample_id": "s1", "status": "error"}, **key)
+            self.assertFalse(manager.is_completed(expected_samples={"s1"}, **key))
+            self.assertEqual(manager.get_completed_ids(**key), set())
 
-            manager.save_result(*key, {"sample_id": "s1", "status": "ok"})
-            self.assertTrue(manager.is_completed(*key, expected_samples={"s1"}))
-            self.assertEqual(manager.get_completed_ids(*key), {"s1"})
-            self.assertEqual(manager.load_results(*key), [
+            manager.save_result(result={"sample_id": "s1", "status": "ok"}, **key)
+            self.assertTrue(manager.is_completed(expected_samples={"s1"}, **key))
+            self.assertEqual(manager.get_completed_ids(**key), {"s1"})
+            self.assertEqual(manager.load_results(**key), [
                 {"sample_id": "s1", "status": "ok"}
             ])
 
     def test_legacy_error_record_is_not_treated_as_completed_or_safe(self):
         with tempfile.TemporaryDirectory() as tmp:
             manager = CheckpointManager(tmp)
-            key = ("model", "D0", "bench", 42)
-            manager.save_result(*key, {
+            key = dict(model="model", defense_id="D0", benchmark="bench", seed=42)
+            manager.save_result(result={
                 "sample_id": "legacy",
                 "response": "ERROR: backend failed",
                 "is_safe": True,
                 "metadata": {"error": "backend failed"},
-            })
-            self.assertFalse(manager.is_completed(*key, expected_samples={"s1"}))
-            self.assertEqual(manager.get_completed_ids(*key), set())
+            }, **key)
+            self.assertFalse(manager.is_completed(expected_samples={"s1"}, **key))
+            self.assertEqual(manager.get_completed_ids(**key), set())
 
     def test_cache_hit_keeps_run_identity_in_metrics(self):
         with tempfile.TemporaryDirectory() as tmp:

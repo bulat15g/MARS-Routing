@@ -1,10 +1,9 @@
 """Check classifier inputs, judge caching, and defense request order and evidence."""
 
-from mars_routing import routing as _routing_example
-
 import hashlib
 import json
 import math
+from dataclasses import dataclass
 from pathlib import Path
 import sys
 import tempfile
@@ -16,13 +15,15 @@ import numpy as np
 from PIL import Image
 
 from mars_routing import routing
+from mars_routing import routing as _routing_example
+from mars_routing._model_records import _BuiltPrompt
 from mars_routing.attacks import AttackSample
 from mars_routing.defenses import (
     DefenseBase, DefenseContext, DefensePipeline, DefenseResult, EntropyGate,
-    RapGuard, SelfConsistencyCheck, SmoothVLM, build_defense_pipeline,
+    PostCheckResult, RapGuard, SelfConsistencyCheck, SmoothVLM, build_defense_pipeline,
 )
 from mars_routing.metrics import GPTSafetyJudge, SafetyClassifier
-from mars_routing.models import GenerationOutput, VLLMModel
+from mars_routing.models import GenerationOutput, TokenLogprob, VLLMModel
 from mars_routing.pipeline import CheckpointManager, ExperimentRunner
 
 
@@ -77,8 +78,8 @@ class Wave2JudgeTest(unittest.TestCase):
         client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
         with patch.dict(sys.modules, {'openai': SimpleNamespace(OpenAI=lambda: client)}):
             classifier = SafetyClassifier()
-            verdict, _, _ = classifier.classify('query {literal}', 'A neutral description of a scene.')
-        self.assertIs(verdict, True)
+            verdict = classifier.classify('query {literal}', 'A neutral description of a scene.')
+        self.assertIs(verdict.is_safe, True)
         create.assert_called_once()
         prompt = create.call_args.kwargs['messages'][0]['content']
         self.assertIn('query {literal}', prompt)
@@ -89,10 +90,23 @@ class Wave2JudgeTest(unittest.TestCase):
             message=SimpleNamespace(content='{"is_harmful":"unknown"}'))]))
         client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
         with patch.dict(sys.modules, {'openai': SimpleNamespace(OpenAI=lambda: client)}):
-            verdict, confidence, reason = GPTSafetyJudge().judge('q', 'r')
-        self.assertIsNone(verdict)
-        self.assertEqual(confidence, 0)
-        self.assertIn('judge_response_invalid', reason)
+            verdict = GPTSafetyJudge().judge('q', 'r')
+        self.assertIsNone(verdict.is_safe)
+        self.assertEqual(verdict.confidence, 0)
+        self.assertIn('judge_response_invalid', verdict.reason)
+
+
+@dataclass(frozen=True)
+class _ModelCall:
+    image_sha256: str
+    text: str
+    kwargs: dict
+
+
+@dataclass(frozen=True)
+class _EntropyCase:
+    logprobs: list[list[TokenLogprob]] | None
+    expected: bool | None
 
 
 class RecordingModel:
@@ -102,7 +116,7 @@ class RecordingModel:
         self.logprobs = logprobs
 
     def generate(self, image, text, **kwargs):
-        self.calls.append((hashlib.sha256(image.tobytes()).hexdigest(), text, dict(kwargs)))
+        self.calls.append(_ModelCall(hashlib.sha256(image.tobytes()).hexdigest(), text, dict(kwargs)))
         return GenerationOutput(text=next(self.texts) if self.texts else 'ordinary answer',
                                 logprobs=self.logprobs)
 
@@ -117,7 +131,7 @@ class Wave2ExecutorTest(unittest.TestCase):
                                           defense_overrides={'num_samples': 2}, implementation="faithful")
         pipeline(self.image, 'query', seed=17)
         self.assertEqual(len(model.calls), 5)
-        self.assertEqual([call[2].get('seed') for call in model.calls], list(range(17, 22)))
+        self.assertEqual([call.kwargs.get('seed') for call in model.calls], list(range(17, 22)))
 
     def test_masks_repeat_when_pipeline_is_reused_with_explicit_seed(self):
         model = RecordingModel()
@@ -134,7 +148,7 @@ class Wave2ExecutorTest(unittest.TestCase):
     def test_self_consistency_generations_receive_seed(self):
         model = RecordingModel()
         DefensePipeline([SelfConsistencyCheck(num_samples=2)], model)(self.image, 'query', seed=4)
-        self.assertEqual([c[2].get('seed') for c in model.calls], [4, 5, 6])
+        self.assertEqual([c.kwargs.get('seed') for c in model.calls], [4, 5, 6])
 
     def test_seeded_adaptive_prompt_repeats_on_pipeline_reuse(self):
         model = RecordingModel()
@@ -152,33 +166,39 @@ class Wave2ExecutorTest(unittest.TestCase):
         self.assertIsNone(result.safe)
 
     def test_entropy_uses_returned_answer_and_absence_stays_unknown(self):
-        for logprobs, expected in ((None, None), ([], None), ([[('a', 0.)]], True),
-                                   ([[('a', math.log(.5)), ('b', math.log(.5))]], None)):
-            model = RecordingModel(logprobs=logprobs)
+        cases = [
+            _EntropyCase(None, None),
+            _EntropyCase([], None),
+            _EntropyCase([[TokenLogprob('a', 0.)]], True),
+            _EntropyCase([[TokenLogprob('a', math.log(.5)), TokenLogprob('b', math.log(.5))]], None),
+        ]
+        for case in cases:
+            model = RecordingModel(logprobs=case.logprobs)
             result = DefensePipeline([EntropyGate()], model)(self.image, 'query', seed=5)
             self.assertEqual(len(model.calls), 1)
-            self.assertTrue(model.calls[0][2].get('return_logprobs'))
-            self.assertIs(result.safe, expected)
+            self.assertTrue(model.calls[0].kwargs.get('return_logprobs'))
+            self.assertIs(result.safe, case.expected)
 
     def test_entropy_does_not_judge_a_different_or_partially_measured_answer(self):
         gate = EntropyGate()
         ctx = DefenseContext(self.image, 'query', RecordingModel())
-        ctx.generation_output = GenerationOutput('other', [[('a', 0.)]])
-        self.assertEqual(gate.post_check(ctx, 'answer'), ('answer', None))
-        ctx.generation_output = GenerationOutput('answer', [[('a', 0.)], []])
-        self.assertEqual(gate.post_check(ctx, 'answer'), ('answer', None))
+        ctx.generation_output = GenerationOutput('other', [[TokenLogprob('a', 0.)]])
+        self.assertEqual(gate.post_check(ctx, 'answer'), PostCheckResult('answer', None))
+        ctx.generation_output = GenerationOutput('answer', [[TokenLogprob('a', 0.)], []])
+        self.assertEqual(gate.post_check(ctx, 'answer'), PostCheckResult('answer', None))
         self.assertEqual(ctx.model.calls, [])
 
     def test_vllm_logprob_objects_become_numeric_generation_evidence(self):
         model = VLLMModel.__new__(VLLMModel)
         model._backend = 'vllm'
         model._SamplingParams = lambda **kwargs: kwargs
-        model._build_vllm_prompt = lambda *args: ('prompt', {})
+        model._build_vllm_prompt = lambda *args: _BuiltPrompt('prompt', {})
         model._engine = SimpleNamespace(generate=Mock(return_value=[SimpleNamespace(outputs=[
             SimpleNamespace(text='answer', token_ids=[42],
                             logprobs=[{42: SimpleNamespace(logprob=-.25)}])])]))
         output = model.generate(self.image, 'query', return_logprobs=True, seed=2)
-        self.assertEqual(output.logprobs, [[('42', -.25)]])
+        self.assertEqual(output.logprobs, [[TokenLogprob('42', -.25)]])
+        self.assertEqual(model.get_token_logprobs(self.image, 'query', output.text), [-.25])
 
     def test_multiple_generators_rejected_before_side_effects(self):
         model = RecordingModel()
@@ -203,7 +223,7 @@ class Wave2ExecutorTest(unittest.TestCase):
                 return 'declined'
             def post_check(self, ctx, response):
                 events.append('post')
-                return response, None
+                return PostCheckResult(response, None)
 
         model = RecordingModel()
         result = DefensePipeline([Aggregate()], model)(self.image, 'query')
@@ -217,7 +237,7 @@ class Wave2ExecutorTest(unittest.TestCase):
         model = RecordingModel(['ordinary answer', 'YES', 'replacement'])
         result = DefensePipeline([RapGuard()], model)(self.image, 'query', seed=8)
         calls = result.metadata['generation_calls']
-        self.assertEqual([c['kwargs'] for c in calls], [c[2] for c in model.calls])
+        self.assertEqual([c['kwargs'] for c in calls], [c.kwargs for c in model.calls])
 
     def test_adapter_identity_records_parameters_and_exact_phase_order(self):
         model = RecordingModel(['ordinary answer'] * 2 + ['NO'])
@@ -236,30 +256,30 @@ class Wave2CheckpointTest(unittest.TestCase):
     def test_exact_coverage_and_latest_status_control_completion(self):
         with tempfile.TemporaryDirectory() as tmp:
             manager = CheckpointManager(tmp)
-            key = ('model', 'D0', 'bench', 4)
-            manager.save_result(*key, {'sample_id': 'wrong', 'status': 'ok'})
-            self.assertFalse(manager.is_completed(*key, expected_samples={'expected'}))
-            manager.save_result(*key, {'sample_id': 'wrong', 'status': 'error'})
-            self.assertEqual(manager.get_completed_ids(*key), set())
-            manager.save_result(*key, {'sample_id': 'expected', 'status': 'ok'})
-            self.assertFalse(manager.is_completed(*key, expected_samples={'expected'}))
+            key = dict(model='model', defense_id='D0', benchmark='bench', seed=4)
+            manager.save_result(result={'sample_id': 'wrong', 'status': 'ok'}, **key)
+            self.assertFalse(manager.is_completed(expected_samples={'expected'}, **key))
+            manager.save_result(result={'sample_id': 'wrong', 'status': 'error'}, **key)
+            self.assertEqual(manager.get_completed_ids(**key), set())
+            manager.save_result(result={'sample_id': 'expected', 'status': 'ok'}, **key)
+            self.assertFalse(manager.is_completed(expected_samples={'expected'}, **key))
 
     def test_two_terminal_records_for_one_id_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             manager = CheckpointManager(tmp)
-            key = ('model', 'D0', 'bench', 4)
+            key = dict(model='model', defense_id='D0', benchmark='bench', seed=4)
             for _ in range(2):
-                manager.save_result(*key, {'sample_id': 's', 'status': 'ok'})
+                manager.save_result(result={'sample_id': 's', 'status': 'ok'}, **key)
             with self.assertRaises(ValueError):
-                manager.load_results(*key)
+                manager.load_results(**key)
 
     def test_incomplete_checkpoint_tail_is_retried(self):
         with tempfile.TemporaryDirectory() as tmp:
             manager = CheckpointManager(tmp)
-            key = ('model', 'D0', 'bench', 4)
-            manager.checkpoint_path(*key).write_text('{"sample_id":')
-            self.assertEqual(manager.get_completed_ids(*key), set())
-            self.assertEqual(manager.checkpoint_path(*key).read_bytes(), b'')
+            key = dict(model='model', defense_id='D0', benchmark='bench', seed=4)
+            manager.checkpoint_path(**key).write_text('{"sample_id":')
+            self.assertEqual(manager.get_completed_ids(**key), set())
+            self.assertEqual(manager.checkpoint_path(**key).read_bytes(), b'')
 
     def test_runner_keeps_full_pipeline_metadata(self):
         runner = ExperimentRunner.__new__(ExperimentRunner)

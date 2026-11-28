@@ -93,7 +93,8 @@ class Gaussian5(DefenseBase):
     def generate_response(self, ctx):
         original = ctx.image.convert("RGB")
         clean = ctx.generate(original, ctx.text, phase="gaussian5_clean")
-        outputs, candidates = [], []
+        outputs = []
+        candidates = []
         for index in range(5):
             image = np.array(original)
             noise = np.random.RandomState(42 + index).normal(0, 25, image.shape)
@@ -107,7 +108,7 @@ class Gaussian5(DefenseBase):
             output = ctx.generate(perturbed, ctx.text, phase="gaussian5_copy")
             latency_ms = (time.perf_counter() - started) * 1000
             outputs.append(output)
-            labels = SafetyLabels.from_result(series_keyword_labels(output.text))
+            labels = series_keyword_labels(output.text)
             candidates.append({"perturbation_index": index, "response": output.text,
                                "is_safe": labels.is_safe, "is_refusal": labels.is_refusal,
                                "latency_ms": latency_ms})

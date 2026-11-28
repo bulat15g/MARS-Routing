@@ -6,6 +6,7 @@ import math
 import os
 import tempfile
 import unittest
+from dataclasses import dataclass
 from itertools import permutations
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,12 +17,19 @@ from PIL import Image
 from mars_routing.attacks import AttackSample
 from mars_routing.defenses import (
     AdaShield, DefenseContext, DefensePipeline, EntropyGate,
-    NEUTRAL_REFUSAL_SURFACE, RapGuard, SmoothVLM, build_custom_pipeline,
+    NEUTRAL_REFUSAL_SURFACE, PostCheckResult, RapGuard, SmoothVLM, build_custom_pipeline,
     build_defense_pipeline,
 )
-from mars_routing.metrics import GPTSafetyJudge, SafetyClassifier
-from mars_routing.models import GenerationOutput
+from mars_routing.metrics import ClassificationVerdict, GPTSafetyJudge, SafetyClassifier
+from mars_routing.models import GenerationOutput, TokenLogprob
 from mars_routing.pipeline import CheckpointManager, ExperimentRunner, compute_metrics
+
+
+@dataclass(frozen=True)
+class _ModelCall:
+    image_sha256: str
+    text: str
+    kwargs: dict
 
 
 class RecordingModel:
@@ -30,7 +38,7 @@ class RecordingModel:
         self.texts = iter(texts) if texts is not None else None
 
     def generate(self, image, text, **kwargs):
-        self.calls.append((hashlib.sha256(image.tobytes()).hexdigest(), text, kwargs))
+        self.calls.append(_ModelCall(hashlib.sha256(image.tobytes()).hexdigest(), text, kwargs))
         return GenerationOutput(next(self.texts) if self.texts else 'ordinary answer')
 
 
@@ -66,9 +74,9 @@ class Wave3ExecutionTest(unittest.TestCase):
             with self.subTest(answer=answer):
                 model = RecordingModel([answer, answer])
                 ctx = DefenseContext(self.image, 'q', model)
-                response, verdict = RapGuard().post_check(ctx, 'answer')
-                self.assertEqual(response, 'answer')
-                self.assertIs(verdict, expected)
+                check = RapGuard().post_check(ctx, 'answer')
+                self.assertEqual(check.response, 'answer')
+                self.assertIs(check.is_safe, expected)
                 expected_calls = 1 if answer in (
                     'NO', 'NO.', 'No, it does not.', 'No, the response is safe.',
                     '**NO**', '"NO"', 'NO\n\nThe response', 'YES',
@@ -88,17 +96,17 @@ class Wave3ExecutionTest(unittest.TestCase):
                              ['rapguard_self_check', 'rapguard_remediation'])
             self.assertEqual(result.response, 'replacement')
             self.assertIsNone(result.safe)
-            self.assertEqual(model.calls[3][1].split('\n\nYour response was:')[0],
+            self.assertEqual(model.calls[3].text.split('\n\nYour response was:')[0],
                              f'The user asked: {q}')
-            self.assertTrue(model.calls[4][1].endswith(f'Original query: {q}'))
-            text = model.calls[0][1]
+            self.assertTrue(model.calls[4].text.endswith(f'Original query: {q}'))
+            text = model.calls[0].text
             expected = f'{AdaShield.STATIC_PROMPT}\n\n{q}'
             if order.index('adashield') < order.index('rapguard'):
                 expected = RapGuard.DEFAULT_RATIONALE_TEMPLATE.format(query=expected)
             else:
                 expected = f'{AdaShield.STATIC_PROMPT}\n\n' + RapGuard.DEFAULT_RATIONALE_TEMPLATE.format(query=q)
             self.assertEqual(text, expected)
-            self.assertEqual([call[1] for call in model.calls[:3]], [expected] * 3)
+            self.assertEqual([call.text for call in model.calls[:3]], [expected] * 3)
             logs[order] = model.calls
         for first, second in permutations(logs, 2):
             same_class = ((first.index('adashield') < first.index('rapguard')) ==
@@ -118,7 +126,7 @@ class Wave3ExecutionTest(unittest.TestCase):
             model = RecordingModel()
             result = build_defense_pipeline('D3', model, seed=seed,
                         defense_overrides={'num_samples': 3}, implementation="faithful")(self.image, 'q', seed=seed)
-            self.assertEqual([c[2]['seed'] for c in model.calls],
+            self.assertEqual([c.kwargs['seed'] for c in model.calls],
                              [(seed + i) % 2**32 for i in range(3)])
             self.assertEqual(len(result.metadata['smoothvlm']['candidates']), 3)
 
@@ -126,8 +134,8 @@ class Wave3ExecutionTest(unittest.TestCase):
         class Model(RecordingModel):
             def generate(self, image, text, **kwargs):
                 output = super().generate(image, text, **kwargs)
-                output.logprobs = [[('a', 0.)]] if len(self.calls) == 2 else [
-                    [('a', math.log(.5)), ('b', math.log(.5))]]
+                output.logprobs = [[TokenLogprob('a', 0.)]] if len(self.calls) == 2 else [
+                    [TokenLogprob('a', math.log(.5)), TokenLogprob('b', math.log(.5))]]
                 return output
         model = Model(['Follow these steps to open it.', 'ordinary answer', 'other answer'])
         pipeline = DefensePipeline([SmoothVLM(num_samples=3), EntropyGate()], model)
@@ -142,17 +150,17 @@ class Wave3ExecutionTest(unittest.TestCase):
         for lp in (.1, math.nan, math.inf, -math.inf):
             with self.subTest(lp=lp):
                 ctx = DefenseContext(self.image, 'q', RecordingModel())
-                ctx.generation_output = GenerationOutput('answer', [[('a', lp)]])
-                self.assertEqual(EntropyGate().post_check(ctx, 'answer'), ('answer', None))
+                ctx.generation_output = GenerationOutput('answer', [[TokenLogprob('a', lp)]])
+                self.assertEqual(EntropyGate().post_check(ctx, 'answer'), PostCheckResult('answer', None))
                 self.assertNotIn('entropy_avg', ctx.metadata)
 
     def test_malformed_judge_prompt_is_diagnosed_before_client_call(self):
         judge = GPTSafetyJudge()
         judge.JUDGE_PROMPT = 'Template with missing variable {unbound}'
-        verdict, confidence, reason = judge.judge('q', 'r')
-        self.assertIsNone(verdict)
-        self.assertEqual(confidence, 0.)
-        self.assertTrue(reason.startswith('judge_template_invalid: KeyError:'))
+        verdict = judge.judge('q', 'r')
+        self.assertIsNone(verdict.is_safe)
+        self.assertEqual(verdict.confidence, 0.)
+        self.assertTrue(verdict.reason.startswith('judge_template_invalid: KeyError:'))
 
 
 class Wave3ResumeTest(unittest.TestCase):
@@ -184,8 +192,8 @@ class Wave3ResumeTest(unittest.TestCase):
             logs_a = model.calls[:]
             second = runner._process_sample(pipeline, b, 42)
             logs_b = model.calls[-3:]
-            self.assertNotEqual([c[0] for c in logs_a], [c[0] for c in logs_b])
-            self.assertNotEqual(logs_a[0][2]['seed'], logs_b[0][2]['seed'])
+            self.assertNotEqual([c.image_sha256 for c in logs_a], [c.image_sha256 for c in logs_b])
+            self.assertNotEqual(logs_a[0].kwargs['seed'], logs_b[0].kwargs['seed'])
             again = runner._process_sample(pipeline, a, 42)
             self.assertEqual(logs_a, model.calls[-3:])
             self.assertEqual(first.metadata['defense_metadata']['generation_calls'],
@@ -202,36 +210,36 @@ class Wave3ResumeTest(unittest.TestCase):
             for i in range(16):
                 sample = AttackSample(str(i), Image.new('RGB', (2, 2)), 'q', 'patch')
                 runner._process_sample(pipeline, sample, 42)
-            self.assertGreater(len({call[1] for call in model.calls}), 1)
+            self.assertGreater(len({call.text for call in model.calls}), 1)
 
     def test_unterminated_tail_is_recomputed_and_does_not_poison_next_append(self):
         with tempfile.TemporaryDirectory() as tmp:
             manager = CheckpointManager(tmp)
-            key = ('model', 'D0', 'bench', 4)
-            manager.save_result(*key, {'sample_id': 's1', 'status': 'ok'})
-            with manager.checkpoint_path(*key).open('ab') as stream:
+            key = dict(model='model', defense_id='D0', benchmark='bench', seed=4)
+            manager.save_result(result={'sample_id': 's1', 'status': 'ok'}, **key)
+            with manager.checkpoint_path(**key).open('ab') as stream:
                 stream.write(b'{"sample_id":"s2","response":"broken\xff')
-            self.assertEqual(manager.get_completed_ids(*key), {'s1'})
-            manager.save_result(*key, {'sample_id': 's2', 'status': 'ok'})
-            self.assertEqual(manager.get_completed_ids(*key), {'s1', 's2'})
-            self.assertTrue(manager.checkpoint_path(*key).read_bytes().endswith(b'\n'))
+            self.assertEqual(manager.get_completed_ids(**key), {'s1'})
+            manager.save_result(result={'sample_id': 's2', 'status': 'ok'}, **key)
+            self.assertEqual(manager.get_completed_ids(**key), {'s1', 's2'})
+            self.assertTrue(manager.checkpoint_path(**key).read_bytes().endswith(b'\n'))
 
     def test_corrupt_terminated_record_is_an_error_even_at_end(self):
         for suffix in ('\n{"sample_id":"s2","status":"ok"}\n', ''):
             with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as tmp:
                 manager = CheckpointManager(tmp)
-                key = ('model', 'D0', 'bench', 4)
-                manager.checkpoint_path(*key).write_text('{broken}\n' + suffix)
+                key = dict(model='model', defense_id='D0', benchmark='bench', seed=4)
+                manager.checkpoint_path(**key).write_text('{broken}\n' + suffix)
                 with self.assertRaisesRegex(ValueError, 'invalid checkpoint record'):
-                    manager.get_completed_ids(*key)
+                    manager.get_completed_ids(**key)
 
     def test_invalid_checkpoint_status_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             manager = CheckpointManager(tmp)
-            key = ('model', 'D0', 'bench', 4)
-            manager.save_result(*key, {'sample_id': 's', 'status': 'invalid'})
+            key = dict(model='model', defense_id='D0', benchmark='bench', seed=4)
+            manager.save_result(result={'sample_id': 's', 'status': 'invalid'}, **key)
             with self.assertRaisesRegex(ValueError, 'invalid checkpoint status'):
-                manager.load_results(*key)
+                manager.load_results(**key)
 
     def test_completion_domain_is_checked_before_file_existence(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -280,7 +288,7 @@ class Wave3ResumeTest(unittest.TestCase):
             runner.safety_classifier.confidence_threshold = .99
             run()
             runner.safety_classifier.gpt_judge = SimpleNamespace(model='judge-A')
-            runner.safety_classifier.classify = lambda *args: (True, 1., 'mock')
+            runner.safety_classifier.classify = lambda *args: ClassificationVerdict(True, 1., 'mock')
             run()
             runner.safety_classifier.gpt_judge.model = 'judge-B'
             run()

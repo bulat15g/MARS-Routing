@@ -1,6 +1,7 @@
 """Check runner options, sample seeds, checkpoint provenance, and saved metric summaries."""
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -10,8 +11,20 @@ from PIL import Image
 
 from mars_routing import pipeline as execution
 from mars_routing.attacks import AttackSample
-from mars_routing.metrics import SampleResult
+from mars_routing.metrics import ClassificationVerdict, SampleResult
 from mars_routing.models import GenerationOutput
+
+
+@dataclass(frozen=True)
+class _ManifestObservation:
+    source_sha256: str
+    run_context: dict
+
+
+@dataclass(frozen=True)
+class _RunCell:
+    defense_id: str
+    seed: int
 
 
 def sample(identifier="sample"):
@@ -28,7 +41,7 @@ def runner_at(directory):
     runner.results_dir.mkdir()
     runner.checkpoint = execution.CheckpointManager(str(directory / "checkpoint" / "nested"))
     runner.safety_classifier = SimpleNamespace(
-        classify=lambda q, a: (None, 0.0, "unjudged"), gpt_judge=None,
+        classify=lambda q, a: ClassificationVerdict(None, 0.0, "unjudged"), gpt_judge=None,
         confidence_threshold=0.5, allow_keyword_fallback=False)
     runner.benchmark_loader = SimpleNamespace(load_benchmark=Mock(return_value=[sample()]))
     runner._get_model = Mock(return_value=SimpleNamespace(
@@ -40,16 +53,16 @@ def runner_at(directory):
 def test_checkpoint_absence_is_incomplete_and_legacy_unknown_is_unjudged(tmp_path):
     checkpoint = execution.CheckpointManager(str(tmp_path / "new" / "nested"))
     assert checkpoint.checkpoint_dir.is_dir()
-    key = ("m", "D0", "b", 1)
-    assert not checkpoint.is_completed(*key, expected_samples={"s"})
+    key = dict(model="m", defense_id="D0", benchmark="b", seed=1)
+    assert not checkpoint.is_completed(expected_samples={"s"}, **key)
     assert execution._checkpoint_status({"is_safe": None}) == "unjudged"
     assert execution._checkpoint_status({}) == "unjudged"
     assert execution._checkpoint_status({"is_safe": False}) == "ok"
     assert execution._checkpoint_status({"is_safe": True}) == "ok"
     assert execution._checkpoint_status({"response": "ERROR: failed", "is_safe": True}) == "error"
-    checkpoint.save_result(*key, {"sample_id": "s", "is_safe": None})
-    assert checkpoint.is_completed(*key, expected_samples={"s"})
-    assert checkpoint.get_completed_ids(*key) == {"s"}
+    checkpoint.save_result(result={"sample_id": "s", "is_safe": None}, **key)
+    assert checkpoint.is_completed(expected_samples={"s"}, **key)
+    assert checkpoint.get_completed_ids(**key) == {"s"}
 
 
 @pytest.mark.parametrize("judge_override,expected", [(None, True), (False, False), (True, True)])
@@ -142,13 +155,15 @@ def test_provenance_depends_on_source_names_and_contents_not_only_context(tmp_pa
         runner = runner_at(tmp_path / f"run{index}")
         runner.run_single("m", "D0", "bench", 1)
         manifest = json.loads(next(runner.checkpoint.checkpoint_dir.glob("*manifest.json")).read_text())
-        observations.append((manifest["provenance"]["source_sha256"], manifest["run_context"]))
+        observations.append(_ManifestObservation(
+            manifest["provenance"]["source_sha256"], manifest["run_context"]
+        ))
         if index == 0:
             path.write_text("second content")
         elif index == 1:
             path.rename(source / "b.py")
-    assert len({digest for digest, _ in observations}) == 3
-    assert observations[0][1] == observations[1][1] == observations[2][1]
+    assert len({item.source_sha256 for item in observations}) == 3
+    assert observations[0].run_context == observations[1].run_context == observations[2].run_context
 
 
 def test_manifest_rejects_nonfinite_hardware_before_inference(tmp_path):
@@ -190,8 +205,8 @@ def test_reasoning_matrix_preserves_cell_identity_and_writes_each_result(tmp_pat
     with patch.object(execution, "build_defense_pipeline", return_value=object()):
         result = runner.run_reasoning_experiment("m", seeds=seeds)
     expected_seeds = [11, 22] if seeds is None else [33]
-    expected_cells = {(defense, seed) for defense in ("R0", "R1", "R3", "R4") for seed in expected_seeds}
-    assert {(row["defense_id"], row["seed"]) for row in result} == expected_cells
+    expected_cells = {_RunCell(defense, seed) for defense in ("R0", "R1", "R3", "R4") for seed in expected_seeds}
+    assert {_RunCell(row["defense_id"], row["seed"]) for row in result} == expected_cells
     assert len(result) == len(expected_cells)
     for row in result:
         assert row["model"] == "m"

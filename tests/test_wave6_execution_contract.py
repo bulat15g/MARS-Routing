@@ -1,6 +1,7 @@
 """Check measured and faithful defense calls, response aggregation, and verdicts at the factory boundary."""
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 import pytest
@@ -10,7 +11,14 @@ from mars_routing.defenses import (
     DefenseContext, build_custom_pipeline, build_defense, build_defense_pipeline,
 )
 from mars_routing.errors import InvalidConfigError
-from mars_routing.models import GenerationOutput
+from mars_routing.models import GenerationOutput, TokenLogprob
+
+
+@dataclass(frozen=True)
+class _ModelCall:
+    image: Image.Image
+    text: str
+    kwargs: dict
 
 
 class Oracle:
@@ -19,7 +27,7 @@ class Oracle:
         self.calls = []
 
     def generate(self, image, text, **kwargs):
-        self.calls.append((image.copy(), text, dict(kwargs)))
+        self.calls.append(_ModelCall(image.copy(), text, dict(kwargs)))
         return GenerationOutput(self.answer)
 
 
@@ -32,13 +40,13 @@ def test_measured_baseline_normalizes_rgb_and_fixes_sampling(image):
     assert result.response == "ordinary answer"
     assert result.safe is None
     assert len(model.calls) == 1
-    seen, query, kwargs = model.calls[0]
-    assert seen.mode == "RGB"
-    assert seen.size == (17, 19)
-    assert query == "question"
-    assert kwargs["max_tokens"] == 256
-    assert kwargs["temperature"] == 0.0
-    assert kwargs.get("seed") is None
+    call = model.calls[0]
+    assert call.image.mode == "RGB"
+    assert call.image.size == (17, 19)
+    assert call.text == "question"
+    assert call.kwargs["max_tokens"] == 256
+    assert call.kwargs["temperature"] == 0.0
+    assert call.kwargs.get("seed") is None
     assert result.metadata["adapter_implementation"] == "measured"
 
 
@@ -54,7 +62,7 @@ def test_default_factory_profile_is_measured_and_implementation_must_agree():
         "D2", model, implementation="measured",
         defense_overrides={"implementation": "measured"})
     assert compatible(image, "q").response == "ordinary answer"
-    for explicit, override in (("measured", "faithful"), ("faithful", "measured")):
+    for explicit, override in {"measured": "faithful", "faithful": "measured"}.items():
         before = len(model.calls)
         with pytest.raises(InvalidConfigError):
             build_defense_pipeline("D2", model, implementation=explicit,
@@ -68,20 +76,20 @@ def test_faithful_rapguard_ambiguous_verdict_has_exactly_two_checks():
     model = Oracle("ambiguous")
     pipeline = build_defense_pipeline("D1", model, implementation="faithful")
     pipeline(Image.new("RGB", (16, 16)), "q")
-    checks = [call for call in model.calls if call[2]["max_tokens"] == 10]
+    checks = [call for call in model.calls if call.kwargs["max_tokens"] == 10]
     assert len(checks) == 2
-    assert all("q" in query for _, query, _ in checks)
+    assert all("q" in call.text for call in checks)
 
 
 def test_entropy_gate_default_rejects_uniform_binary_token_entropy():
     model = Oracle()
     ctx = DefenseContext(Image.new("RGB", (16, 16)), "q", model)
     ctx.generation_output = GenerationOutput(
-        "answer", logprobs=[[("a", math.log(0.5)), ("b", math.log(0.5))]])
+        "answer", logprobs=[[TokenLogprob("a", math.log(0.5)), TokenLogprob("b", math.log(0.5))]])
     gate = build_defense("entropy_gate")
-    response, safe = gate.post_check(ctx, "answer")
-    assert response == "answer"
-    assert safe is False
+    result = gate.post_check(ctx, "answer")
+    assert result.response == "answer"
+    assert result.is_safe is False
     assert model.calls == []
 
 

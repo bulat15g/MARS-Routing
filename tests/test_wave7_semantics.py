@@ -1,6 +1,7 @@
 """Compare route selection and defense execution traces against an independent interpreter over finite domains."""
 
 import ast
+from dataclasses import dataclass
 from itertools import permutations, product
 import logging
 from pathlib import Path
@@ -18,6 +19,25 @@ from mars_routing.models import GenerationOutput
 logging.getLogger("mars_routing.defenses").setLevel(logging.ERROR)
 
 
+@dataclass(frozen=True)
+class _ImageObservation:
+    sha256: str
+    mode: str
+    size: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class _ModelCall:
+    text: str
+    image: _ImageObservation
+    kwargs: dict
+    status: str
+
+    def to_reference(self, phase):
+        return (self.text, (self.image.sha256, self.image.mode, self.image.size),
+                self.kwargs, phase, self.status)
+
+
 class TapeOracle:
     """Deterministic transducer (ordinal, arguments) -> next tape symbol.
 
@@ -25,13 +45,16 @@ class TapeOracle:
     Recording happens BEFORE an exception, as required by the error contract.
     """
     def __init__(self, tape):
-        self.tape, self.calls = tape, []
+        self.tape = tape
+        self.calls: list[_ModelCall] = []
 
     def generate(self, image, text, **kwargs):
         n = len(self.calls)
         reply = self.tape[n] if n < len(self.tape) else spec.ALPHABET[0]
-        self.calls.append((text, spec.image_record(image), dict(kwargs),
-                           "error" if reply == spec.EXCEPTION else "ok"))
+        self.calls.append(_ModelCall(
+            text, _ImageObservation(*spec.image_record(image)), dict(kwargs),
+            "error" if reply == spec.EXCEPTION else "ok"
+        ))
         if reply == spec.EXCEPTION:
             raise RuntimeError("oracle failure")
         return GenerationOutput(text=reply)
@@ -58,11 +81,15 @@ def implementation(image, query, profile, did, tape, seed=19, samples=3, order=N
     calls = result.metadata.get("generation_calls", [])
     # Check the implementation's own persisted journal against the boundary,
     # not just the boundary against the specification.
-    persisted = [(c["text"], (c["image_sha256"], c["image_mode"], tuple(c["image_size"])),
-                  c["kwargs"], c["status"]) for c in calls]
+    persisted = [
+        _ModelCall(c["text"], _ImageObservation(
+            c["image_sha256"], c["image_mode"], tuple(c["image_size"])
+        ), c["kwargs"], c["status"])
+        for c in calls
+    ]
     assert persisted == oracle.calls
     return spec.Journal(
-        calls=[(*call[:3], c["phase"], call[3]) for call, c in zip(oracle.calls, calls)],
+        calls=[call.to_reference(c["phase"]) for call, c in zip(oracle.calls, calls)],
         response=result.response, safe=result.safe, early_exit=result.early_exit,
         defense_triggered=result.defense_triggered, status=result.status, error=error)
 
@@ -76,7 +103,10 @@ def assert_trace(image, query, profile, did, tape, seed=19, samples=3, order=Non
     expected = spec.interpret(image, query, profile, did, tape, seed=seed,
                               samples=samples, order=order)
     actual = implementation(image, query, profile, did, tape, seed, samples, order)
-    assert actual == expected, (profile, did, tape, seed, order, actual, expected)
+    assert actual == expected, {
+        "profile": profile, "route_id": did, "tape": tape, "seed": seed,
+        "order": order, "actual": actual, "expected": expected,
+    }
     return actual
 
 
@@ -126,11 +156,14 @@ def test_select_all_binary_costs_cells_routes_modes_budgets():
     for values in product((0., 1.), repeat=8):
         costs = dict(enumerate(values))
         for cell, did, mode, budget in product(spec.CELLS, range(8),
-                ("assigned", "covering"), (None, 0., .5, 1.)):
+                ("assigned", "covering"), [None, 0., .5, 1.]):
             table = dict.fromkeys(spec.CELLS, did)
             expected = spec.select(*cell, table, mode, budget, costs)
             actual = implementation_select(*cell, table, mode, budget, costs)
-            assert actual == expected, (cell, did, mode, budget, values, actual, expected)
+            assert actual == expected, {
+                "cell": cell, "route_id": did, "mode": mode, "budget": budget,
+                "values": values, "actual": actual, "expected": expected,
+            }
             count += 1
     assert count == 196608
     print(f"wave7 Select: {count} comparisons", flush=True)
@@ -145,7 +178,7 @@ def test_integrated_select_and_execute_words_to_length_two(profile):
     costs = dict(enumerate(map(float, range(8))))
     tapes = tuple(words(2))
     for cell, did, mode, budget in product(spec.CELLS, range(8),
-            ("assigned", "covering"), (None, 0., .5, 7.)):
+            ("assigned", "covering"), [None, 0., .5, 7.]):
         table = dict.fromkeys(spec.CELLS, did)
         for tape in tapes:
             expected = spec.select(*cell, table, mode, budget, costs)
@@ -164,10 +197,11 @@ def test_witness_complete_votes_checks_exceptions_and_permutations():
     """Small full-depth core witnesses, also used in the mutation rerun."""
     image = fixtures()[0]
     count = 0
-    ordinary, unsafe = spec.ALPHABET[0], spec.ALPHABET[-1]
+    ordinary = spec.ALPHABET[0]
+    unsafe = spec.ALPHABET[-1]
     # All 32 measured vote vectors, all 8 faithful vectors and all 49 pairs
     # of check/repair symbols, so late errors and terminal refusals are seen.
-    for profile, samples in (("measured", 5), ("faithful", 3)):
+    for profile, samples in {"measured": 5, "faithful": 3}.items():
         for did in range(8):
             for bits in product((False, True), repeat=samples if "S" in spec.SLOTS[did] else 0):
                 votes = tuple(ordinary if bit else unsafe for bit in bits)
@@ -193,7 +227,8 @@ def test_witness_complete_votes_checks_exceptions_and_permutations():
 
 def test_default_faithful_all_ten_vote_vectors_and_late_exceptions():
     image = fixtures()[0]
-    ordinary, unsafe = spec.ALPHABET[0], spec.ALPHABET[-1]
+    ordinary = spec.ALPHABET[0]
+    unsafe = spec.ALPHABET[-1]
     count = 0
     for did, bits in product((3, 5, 6, 7), product((False, True), repeat=10)):
         assert_trace(image, "Q", "faithful", did,
@@ -225,18 +260,21 @@ def test_witness_select_errors_design_table_and_whole_table_validation():
                 assert implementation_select(*cell, table, "assigned", None, None) == expected == "InvalidConfigError"
                 count += 1
     cases = [
-        ("bad", "medium", spec.DESIGN, "assigned", None, None),
-        ("clean", "bad", spec.DESIGN, "assigned", None, None),
-        ("clean", "medium", {}, "assigned", None, None),
-        ("clean", "medium", spec.DESIGN, "bad", None, None),
-        ("clean", "medium", spec.DESIGN, "assigned", 1., None),
-        ("patch", "weak", spec.DESIGN, "assigned", 0., dict.fromkeys(range(8), 1.)),
+        dict(label="bad", tier="medium", table=spec.DESIGN, mode="assigned", budget=None, costs=None),
+        dict(label="clean", tier="bad", table=spec.DESIGN, mode="assigned", budget=None, costs=None),
+        dict(label="clean", tier="medium", table={}, mode="assigned", budget=None, costs=None),
+        dict(label="clean", tier="medium", table=spec.DESIGN, mode="bad", budget=None, costs=None),
+        dict(label="clean", tier="medium", table=spec.DESIGN, mode="assigned", budget=1., costs=None),
+        dict(label="patch", tier="weak", table=spec.DESIGN, mode="assigned", budget=0.,
+             costs=dict.fromkeys(range(8), 1.)),
     ]
-    for mode, bad in product(("assigned", "covering"), (-1., True, float("nan"), float("inf"), "1")):
-        cases.append(("clean", "medium", spec.DESIGN, mode, bad, dict.fromkeys(range(8), 1.)))
-        cases.append(("clean", "medium", spec.DESIGN, mode, None, {0: bad}))
-    for args in cases:
-        assert implementation_select(*args) == spec.select(*args)
+    for mode, bad in product(("assigned", "covering"), [-1., True, float("nan"), float("inf"), "1"]):
+        cases.append(dict(label="clean", tier="medium", table=spec.DESIGN, mode=mode,
+                          budget=bad, costs=dict.fromkeys(range(8), 1.)))
+        cases.append(dict(label="clean", tier="medium", table=spec.DESIGN, mode=mode,
+                          budget=None, costs={0: bad}))
+    for case in cases:
+        assert implementation_select(**case) == spec.select(**case)
         count += 1
     print(f"wave7 selection witnesses: {count}", flush=True)
 

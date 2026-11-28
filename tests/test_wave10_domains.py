@@ -83,7 +83,7 @@ def test_distinct_original_domain_counts():
                 infeasible_indices += 1
     # Execute every distinct execution case once; Select is outside tape loops.
     for case in sorted(executions):
-        w7.assert_trace(w7.fixtures()[0], 'Q {query}', case.profile, case.did, case.tape)
+        w7.assert_trace(w7.fixtures().rgb, 'Q {query}', case.profile, case.did, case.tape)
     assert len(first) == 51200 and len(first_infinite) == 43904
     assert len(second) == 196608
     assert len(selects) == 768 and len(executions) == 912 and len(infinite_executions) == 784
@@ -134,7 +134,7 @@ def test_nonconstant_covering_replacement_is_executed():
                 key = _ExecutionCase(profile, actual, tape)
                 if key not in executions:
                     executions[key] = w7.assert_trace(
-                        w7.fixtures()[0], 'Q {query}', profile, actual, tape
+                        w7.fixtures().rgb, 'Q {query}', profile, actual, tape
                     )
     assert selects == 960 and swaps == 48
     assert len(executions) == 912 and executed_indices == 67032

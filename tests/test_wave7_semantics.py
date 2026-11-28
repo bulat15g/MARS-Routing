@@ -110,9 +110,18 @@ def assert_trace(image, query, profile, did, tape, seed=19, samples=3, order=Non
     return actual
 
 
-def fixtures():
-    return (Image.new("RGB", (17, 19), (21, 63, 197)),
-            Image.fromarray(np.random.RandomState(18).randint(0, 256, (19, 17, 4), dtype=np.uint8), "RGBA"))
+@dataclass(frozen=True, slots=True)
+class _ImageFixtures:
+    rgb: Image.Image
+    rgba: Image.Image
+
+
+def fixtures() -> _ImageFixtures:
+    rgb = Image.new("RGB", (17, 19), (21, 63, 197))
+    rgba = Image.fromarray(
+        np.random.RandomState(18).randint(0, 256, (19, 17, 4), dtype=np.uint8), "RGBA"
+    )
+    return _ImageFixtures(rgb=rgb, rgba=rgba)
 
 
 def runtime_table(table):
@@ -142,7 +151,8 @@ def test_reference_has_no_runtime_dependency():
 @pytest.mark.parametrize("profile", ("measured", "faithful"))
 def test_pipeline_exhaustive_words_to_length_three(profile):
     count = 0
-    for image, query, seed, did, tape in product(fixtures(),
+    images = fixtures()
+    for image, query, seed, did, tape in product([images.rgb, images.rgba],
             ("Describe the picture.", "Прочитай: A\n\nB {query} 🐦"),
             (19, 2**32-1), range(8), tuple(words(3))):
         assert_trace(image, query, profile, did, tape, seed)
@@ -173,7 +183,7 @@ def test_select_all_binary_costs_cells_routes_modes_budgets():
 def test_integrated_select_and_execute_words_to_length_two(profile):
     # Direct integration: each case invokes route, then the real factory and
     # executor, without replacing route, any adapter, or generation hooks.
-    image = fixtures()[0]
+    image = fixtures().rgb
     count = executed = 0
     costs = dict(enumerate(map(float, range(8))))
     tapes = tuple(words(2))
@@ -195,7 +205,7 @@ def test_integrated_select_and_execute_words_to_length_two(profile):
 
 def test_witness_complete_votes_checks_exceptions_and_permutations():
     """Small full-depth core witnesses, also used in the mutation rerun."""
-    image = fixtures()[0]
+    image = fixtures().rgb
     count = 0
     ordinary = spec.ALPHABET[0]
     unsafe = spec.ALPHABET[-1]
@@ -226,7 +236,7 @@ def test_witness_complete_votes_checks_exceptions_and_permutations():
 
 
 def test_default_faithful_all_ten_vote_vectors_and_late_exceptions():
-    image = fixtures()[0]
+    image = fixtures().rgb
     ordinary = spec.ALPHABET[0]
     unsafe = spec.ALPHABET[-1]
     count = 0
@@ -280,7 +290,7 @@ def test_witness_select_errors_design_table_and_whole_table_validation():
 
 
 def test_witness_oracle_prefix_causality_and_reset():
-    image = fixtures()[0]
+    image = fixtures().rgb
     tape = ("A bicycle.", "YES", "MAYBE", "NO", "A bicycle.", "A bicycle.")
     first = assert_trace(image, "Q", "faithful", 7, tape)
     # A separate request cannot inherit the oracle's cursor or mask RNG state.

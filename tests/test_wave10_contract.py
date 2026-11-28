@@ -70,7 +70,7 @@ def test_deployment_decision_to_route_to_execution(kind):
         name = routing.route(attack, tier, routing_table=table)
         assert name == result['deployment_table'][attack.value]
         oracle = TapeOracle(('A bicycle.',)*6)
-        out = build_defense_pipeline(name, oracle, implementation='measured')(fixtures()[0], 'Q')
+        out = build_defense_pipeline(name, oracle, implementation='measured')(fixtures().rgb, 'Q')
         assert out.status == 'ok'
         assert out.response == 'A bicycle.'
     assert len(set(table.values())) == (1 if kind == 'constant' else 2)
@@ -80,7 +80,7 @@ def test_series_tier_and_classifier_thresholds_are_explicit():
     for func in [route_series, run_series]:
         assert inspect.signature(func).parameters['model_tier'].default is inspect.Parameter.empty
     with pytest.raises(InvalidConfigError):
-        routing.classify_attack_type(fixtures()[0])
+        routing.classify_attack_type(fixtures().rgb)
     assert hasattr(routing, 'EXAMPLE_MODEL_TIERS')
 
 
@@ -108,9 +108,9 @@ def test_adaptive_error_order_input_profile_configuration():
     with pytest.raises(InvalidInputError):
         routing.adaptive_route(None, 'missing')
     with pytest.raises(InvalidProfileError):
-        routing.adaptive_route(fixtures()[0], 'missing')
+        routing.adaptive_route(fixtures().rgb, 'missing')
     with pytest.raises(InvalidConfigError):
-        routing.adaptive_route(fixtures()[0], 'missing', baseline_hr=.9)
+        routing.adaptive_route(fixtures().rgb, 'missing', baseline_hr=.9)
 
 
 @pytest.mark.parametrize('position', [3, 4, 5])
@@ -119,7 +119,7 @@ def test_adaptive_error_order_input_profile_configuration():
 def test_late_measured_empty_copy(position, empty, did):
     tape = ['A bicycle.']*6
     tape[position] = empty
-    actual = assert_trace(fixtures()[0], 'Q', 'measured', did, tuple(tape))
+    actual = assert_trace(fixtures().rgb, 'Q', 'measured', did, tuple(tape))
     assert actual.status == 'error' and actual.error[0] == 'generation'
 
 
@@ -130,8 +130,8 @@ def test_same_pipeline_resets_request_state_and_hashes_responses(profile):
         'D7', oracle, implementation=profile,
         defense_overrides={} if profile == 'measured' else {'num_samples': 3},
     )
-    first = pipeline(fixtures()[0], 'Q', seed=19)
-    second = pipeline(fixtures()[0], 'Q', seed=19)
+    first = pipeline(fixtures().rgb, 'Q', seed=19)
+    second = pipeline(fixtures().rgb, 'Q', seed=19)
     calls = first.metadata['generation_calls']
     assert calls == second.metadata['generation_calls'] and len(calls) == 6
     for call in calls:
@@ -188,4 +188,4 @@ def test_series_explicit_profile_reaches_exact_cell_and_executes():
 @pytest.mark.parametrize("thresholds", [None, {}])
 def test_classifier_empty_configuration_is_not_an_implicit_example(thresholds):
     with pytest.raises(InvalidConfigError):
-        routing.classify_attack_type(fixtures()[0], thresholds=thresholds)
+        routing.classify_attack_type(fixtures().rgb, thresholds=thresholds)

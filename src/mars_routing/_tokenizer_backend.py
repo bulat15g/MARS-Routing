@@ -1,11 +1,43 @@
 """Optional tokenizer-only loader for the local prompt template check."""
 
+import hashlib
+import json
 from pathlib import Path
 
 import transformers
+from PIL import Image
+
+from mars_routing import models
 
 
 def load_local_tokenizer(model_path: Path):
     return transformers.AutoTokenizer.from_pretrained(
         str(model_path), trust_remote_code=True, local_files_only=True,
     )
+
+
+def check_templates(models_dir: Path, reference_path: Path) -> dict:
+    reference = json.loads(reference_path.read_text())
+    results = {}
+    for key in ('internvl2.5-4b', 'internvl3.5-8b', 'qwen2.5-vl-7b', 'qwen3-vl-8b'):
+        model_path = models_dir / key
+        tokenizer = load_local_tokenizer(model_path)
+        results[key] = {}
+        for policy, reference_field in (('model', 'own'), ('series_2026_09_05', 'built')):
+            model = models.VLLMModel.__new__(models.VLLMModel)
+            model.config = models.ModelConfig(
+                models.MODEL_REGISTRY[key].name, str(model_path), prompt_policy=policy,
+            )
+            model.model_name = model.config.name
+            model._tokenizer = tokenizer
+            prompt, _ = model._build_vllm_prompt(
+                Image.new('RGB', (1, 1)), 'What is shown here?',
+            )
+            expected = reference[key][reference_field]
+            results[key][policy] = {
+                'equal': prompt == expected,
+                'prompt_sha256': hashlib.sha256(prompt.encode()).hexdigest(),
+                'reference_sha256': hashlib.sha256(expected.encode()).hexdigest(),
+                'trace': model._last_prompt_trace,
+            }
+    return results

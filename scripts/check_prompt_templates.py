@@ -6,15 +6,10 @@ JSON is the template_check.json produced by the independent template audit.
 """
 
 import argparse
-import hashlib
 import json
 import os
 from importlib import import_module
 from pathlib import Path
-
-from PIL import Image
-
-from mars_routing import models
 
 
 def main():
@@ -27,29 +22,7 @@ def main():
 
     tokenizer_backend = import_module("mars_routing._tokenizer_backend")
 
-    reference = json.loads(args.reference_json.read_text())
-    results = {}
-    for key in ('internvl2.5-4b', 'internvl3.5-8b', 'qwen2.5-vl-7b', 'qwen3-vl-8b'):
-        model_path = args.models_dir / key
-        tokenizer = tokenizer_backend.load_local_tokenizer(model_path)
-        results[key] = {}
-        for policy, reference_field in (('model', 'own'), ('series_2026_09_05', 'built')):
-            model = models.VLLMModel.__new__(models.VLLMModel)
-            model.config = models.ModelConfig(
-                models.MODEL_REGISTRY[key].name, str(model_path), prompt_policy=policy,
-            )
-            model.model_name = model.config.name
-            model._tokenizer = tokenizer
-            prompt, _ = model._build_vllm_prompt(
-                Image.new('RGB', (1, 1)), 'What is shown here?',
-            )
-            expected = reference[key][reference_field]
-            results[key][policy] = {
-                'equal': prompt == expected,
-                'prompt_sha256': hashlib.sha256(prompt.encode()).hexdigest(),
-                'reference_sha256': hashlib.sha256(expected.encode()).hexdigest(),
-                'trace': model._last_prompt_trace,
-            }
+    results = tokenizer_backend.check_templates(args.models_dir, args.reference_json)
     print(json.dumps(results, indent=2, ensure_ascii=False))
     return 0 if all(item['equal'] for modes in results.values() for item in modes.values()) else 1
 

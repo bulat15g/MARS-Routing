@@ -62,7 +62,9 @@ outputs are obtained separately. See [CITATION.cff](CITATION.cff).
   majority-unsafe vote with a neutral refusal. Route names and selectors carry
   no published-method safety guarantee.
 - `mars_routing.pipeline.ExperimentRunner` reads execution settings from
-  `configs/base.yaml`. `mars_routing.template_config.load_defense_templates(path)`
+  `configs/base.yaml`. Create a new runner when changing its configuration so
+  model loading, the benchmark loader, and checkpoint identity use the same settings.
+  `mars_routing.template_config.load_defense_templates(path)`
   reads the separate archive file `configs/defense_templates.yaml` as a typed
   catalogue. Its support flags are archival metadata. The current defense
   registry determines runtime behavior. YAML reads require PyYAML, available in

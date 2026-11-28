@@ -322,7 +322,7 @@ class ExperimentRunner:
             data_root=os.environ.get("MARS_DATA_ROOT"),
             use_gpt_judge=use_gpt_judge,
         )
-        self.config: ExecutionConfig | ConfigMapping = settings
+        self._config: ExecutionConfig | ConfigMapping = settings
         self.results_dir = Path(settings.experiment.results_dir)
         self.results_dir.mkdir(parents=True, exist_ok=True)
         self.checkpoint = CheckpointManager(settings.experiment.checkpoint_dir)
@@ -343,6 +343,16 @@ class ExperimentRunner:
         )
 
         self._loaded_models: dict[str, models.VLLMModel] = {}
+
+    @property
+    def config(self) -> ExecutionConfig | ConfigMapping:
+        return self._config
+
+    @config.setter
+    def config(self, value: ExecutionConfig | ConfigMapping) -> None:
+        if isinstance(getattr(self, "_config", None), ExecutionConfig):
+            raise AttributeError("construct a new ExperimentRunner to change its configuration")
+        self._config = value
 
     def _get_model(self, model_key: str) -> models.VLLMModel:
         """Load model (cached across runs)."""

@@ -20,7 +20,7 @@ third-party notices for the selected version remain authoritative.
 |---|---|---|
 | [NumPy](https://pypi.org/project/numpy/) | Runtime/CPU | BSD-3-Clause for NumPy; reviewed package metadata also lists bundled 0BSD, MIT, Zlib and CC0-1.0 components. Binary wheels carry additional library notices. |
 | [Pillow](https://pypi.org/project/Pillow/) | Runtime/CPU | MIT-CMU (historical PIL/Pillow license); bundled codec notices are separate. |
-| [PyYAML](https://pypi.org/project/PyYAML/) | Runtime/CPU | MIT |
+| [PyYAML](https://pypi.org/project/PyYAML/) | YAML configuration, `yaml`, `test`, `inference` and CPU requirements | MIT |
 | [scikit-learn](https://pypi.org/project/scikit-learn/) | `calibration`, `test`, research requirements | BSD-3-Clause |
 | [pytest](https://pypi.org/project/pytest/) | `test`, CPU requirements | MIT |
 | [torch](https://pypi.org/project/torch/) | Optional inference | Composite declaration; see below. |
@@ -37,7 +37,7 @@ third-party notices for the selected version remain authoritative.
 | [seaborn](https://github.com/mwaskom/seaborn/blob/master/LICENSE.md) | Optional research plots | BSD-3-Clause |
 | [tqdm](https://pypi.org/project/tqdm/) | Research requirements | MPL-2.0 AND MIT |
 | [pandas](https://pypi.org/project/pandas/) | Research requirements | BSD-3-Clause |
-| [loguru](https://pypi.org/project/loguru/) | Research requirements | MIT |
+| [loguru](https://pypi.org/project/loguru/) | Core runtime, CPU and research requirements | MIT |
 | [setuptools](https://pypi.org/project/setuptools/) | Build backend | MIT |
 | [wheel](https://pypi.org/project/wheel/) | Build backend | MIT |
 | [build](https://pypi.org/project/build/) | Documented build frontend | MIT |
@@ -49,7 +49,7 @@ lists ISC and Zlib. These versions illustrate why a single historic license
 label is insufficient for every permitted torch version. Neither optional
 inference stack was installed or exercised by the CPU package checks.
 
-The CPU installation check used NumPy 2.2.6, Pillow 12.3.0, PyYAML 6.0.3,
+The 1.0.0 reference CPU installation check used NumPy 2.2.6, Pillow 12.3.0, PyYAML 6.0.3,
 pytest 9.2.0 and scikit-learn 1.9.0. Their installed metadata and license files
 were inspected without importing inference libraries. The project does not
 vendor these distributions. Transitive dependencies and binary components are

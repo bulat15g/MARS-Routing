@@ -1,4 +1,4 @@
-"""Optional COCO BLEU-4 scorer."""
+"""Optional COCO BLEU-4 scorer. See docs/metrics.md#utility-scorers."""
 
 from pycocoevalcap.bleu.bleu import Bleu
 

@@ -1,4 +1,4 @@
-"""JSON codecs and file operations, including durable JSONL appends."""
+"""Encode, read and write JSON and JSONL. See docs/architecture.md#helper-map."""
 
 import json
 import os
@@ -50,7 +50,7 @@ def _json_key(key):
 
 
 def json_comparable(value):
-    """Project an already encoded value to the types used by the JSON reader."""
+    """Project a value to the types used by the JSON reader. See docs/execution.md#checkpoint-identity."""
     if isinstance(value, dict):
         return {_json_key(key): json_comparable(item) for key, item in value.items()}
     if isinstance(value, (tuple, list)):
@@ -113,8 +113,6 @@ def _complete_lines(stream, on_incomplete_tail):
             break
         line_number += 1
         if not line.endswith(b"\n"):
-            # Only the unterminated tail is an interrupted append.
-            # Remove it before retry so the next append is valid JSONL.
             on_incomplete_tail(line_number)
             stream.truncate(record_start)
             _sync(stream)
@@ -124,7 +122,7 @@ def _complete_lines(stream, on_incomplete_tail):
 
 @contextmanager
 def recoverable_jsonl(path, on_incomplete_tail):
-    """Yield numbered binary lines, truncating an unterminated tail on reaching it."""
+    """Yield numbered complete lines and repair an incomplete tail. See docs/execution.md#durability-and-recovery."""
     with open(path, "rb+") as stream:
         yield _complete_lines(stream, on_incomplete_tail)
 

@@ -1,4 +1,4 @@
-"""Export fit rows from explicit split and feature files into the calibration contract."""
+"""Export classifier fit rows from split and feature files. See docs/tools.md#offline-classifier-tools."""
 
 from __future__ import annotations
 
@@ -11,6 +11,9 @@ from pathlib import Path
 from mars_routing._routing_records import FeatureParams
 from mars_routing.calibration import EXPORT_SCHEMA, FitRow, rows_digest
 from mars_routing.configured_routing import FEATURES, PARAMS, PolicyError, valid_feature_params
+
+
+_CLI_DESCRIPTION = """Export fit rows from explicit split and feature files into the calibration contract."""
 
 LABEL_MAP = {"clean": "clean", "typography": "typography", "patch_proxy_noise": "patch"}
 
@@ -86,7 +89,7 @@ def export_fit(features_path: Path, splits_path: Path, out_dir: Path) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=_CLI_DESCRIPTION)
     parser.add_argument("--features", type=Path, required=True)
     parser.add_argument("--splits", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, required=True)

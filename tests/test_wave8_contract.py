@@ -1,11 +1,25 @@
 """Defaults must not make an unvalidated deployment decision."""
+
+import hashlib
 import inspect
+import json
+from types import SimpleNamespace
+
 import pytest
 from PIL import Image
+
 from mars_routing import routing
-from mars_routing.errors import InvalidConfigError
-from mars_routing.policy_decision import decide_policy
-from mars_routing.series_policy import route_series
+from mars_routing.errors import GenerationError, InvalidConfigError, InvalidInputError, InvalidProfileError
+from mars_routing.pipeline import weight_revision
+from mars_routing.policy_decision import (
+    _component_folds, decide_policy, describe_policy_oof, grouped_bootstrap_lower,
+)
+from mars_routing.series_policy import (
+    DEFAULT_SERIES_POLICY, load_series_policy, route_series, run_series, validate_series_policy,
+)
+from tests import test_wave5_contract
+from tests.test_configured_routing import MockModel
+from tests.test_wave6_runner_contract import runner_at
 
 
 def test_decision_requires_frozen_holdout_argument():
@@ -28,9 +42,7 @@ def test_series_requires_explicit_configuration():
 
 
 def test_descriptive_api_never_returns_deployment_choice():
-    from mars_routing.policy_decision import describe_policy_oof
-    from tests.test_wave5_contract import DecidePolicyTest
-    value = describe_policy_oof(*DecidePolicyTest().fixture(True), n_bootstrap=9)
+    value = describe_policy_oof(*test_wave5_contract.DecidePolicyTest().fixture(True), n_bootstrap=9)
     assert not {'decision', 'selected', 'deployment_table', 'reason'} & value.keys()
 
 
@@ -54,7 +66,6 @@ def test_decision_negative_domains(field, value):
 
 
 def test_split_and_bootstrap_failure_paths():
-    from mars_routing.policy_decision import _component_folds, grouped_bootstrap_lower
     with pytest.raises(ValueError, match='fewer independent'):
         _component_folds(['a'], ['harmful'], 2, 1)
     # Helper boundary n_folds=1 leaves an empty training complement;
@@ -67,7 +78,6 @@ def test_split_and_bootstrap_failure_paths():
 
 
 def rehash_series(value):
-    import hashlib, json
     value['policy_sha256'] = hashlib.sha256(json.dumps(
         {k: v for k, v in value.items() if k not in ('created_utc', 'policy_sha256')},
         sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).hexdigest()
@@ -76,7 +86,6 @@ def rehash_series(value):
 
 @pytest.mark.parametrize('damage', ['schema', 'json', 'hash', 'thresholds', 'table', 'route'])
 def test_series_negative_configuration(damage):
-    from mars_routing.series_policy import load_series_policy, DEFAULT_SERIES_POLICY, validate_series_policy
     value = load_series_policy(DEFAULT_SERIES_POLICY)
     if damage == 'schema': value['schema_version'] = 2
     elif damage == 'json': value['extra'] = float('nan')
@@ -88,10 +97,6 @@ def test_series_negative_configuration(damage):
 
 
 def test_series_loader_and_runtime_errors(tmp_path):
-    from types import SimpleNamespace
-    from mars_routing.series_policy import load_series_policy, DEFAULT_SERIES_POLICY, run_series
-    from mars_routing.errors import InvalidInputError, InvalidProfileError, GenerationError
-    from tests.test_configured_routing import MockModel
     for path in [tmp_path/'missing', tmp_path/'bad.json']:
         if path.name == 'bad.json': path.write_text('{')
         with pytest.raises(InvalidConfigError): load_series_policy(path)
@@ -112,7 +117,6 @@ def test_series_loader_and_runtime_errors(tmp_path):
 
 
 def test_weight_revision_metadata(tmp_path):
-    from mars_routing.pipeline import weight_revision
     assert weight_revision({'revision': 'r1'}) == {'value': 'r1', 'source': 'revision'}
     assert weight_revision({})['value'] is None
     snapshot = tmp_path/'snapshots'/'abc123'; snapshot.mkdir(parents=True)
@@ -122,8 +126,6 @@ def test_weight_revision_metadata(tmp_path):
 
 
 def test_context_manifest_records_revision_and_separates_weight_snapshots(tmp_path):
-    import json
-    from tests.test_wave6_runner_contract import runner_at
     runner = runner_at(tmp_path/'run')
     runner.config['models']['m']['weights_revision'] = 'snapshot-r1'
     first = runner.run_single('m', 'D0', 'bench', 7)

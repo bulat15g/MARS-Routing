@@ -1,28 +1,30 @@
-"""Observable runtime failures; all remain compatible with ValueError handlers."""
+"""Define observable selection and execution failures.
+See docs/defenses.md#failures-and-partial-results."""
 
 
 class InvalidInputError(ValueError):
-    """Image is outside the declared input domain."""
+    """Image outside the declared input domain.
+    See docs/defenses.md#failures-and-partial-results."""
 
 
 class InvalidProfileError(ValueError):
-    """Missing or invalid protected-model profile."""
+    """Missing or invalid protected-model profile.
+    See docs/defenses.md#failures-and-partial-results."""
 
 
 class InvalidConfigError(ValueError):
-    """Invalid classifier, routing table, execution mode, or adapter profile."""
+    """Invalid routing or execution configuration.
+    See docs/defenses.md#failures-and-partial-results."""
 
 
 class InvalidBudgetError(ValueError):
-    """Invalid budget or missing/non-finite measured route costs."""
+    """Invalid budget or measured route costs.
+    See docs/defenses.md#failures-and-partial-results."""
 
 
 class PipelinePhaseError(ValueError):
-    """A failed phase with its partial DefenseResult and chained original cause.
-
-    No failed answer receives a safety verdict. Callers may persist ``result``
-    without reconstructing the failure location from a traceback.
-    """
+    """A failed phase carrying the partial defense result.
+    See docs/defenses.md#failures-and-partial-results."""
     phase = ""
 
     def __init__(self, adapter, result):
@@ -32,16 +34,24 @@ class PipelinePhaseError(ValueError):
 
 
 class ApplyError(PipelinePhaseError):
+    """Failure during pre-generation processing.
+    See docs/defenses.md#failures-and-partial-results."""
     phase = "apply"
 
 
 class GenerationError(PipelinePhaseError):
+    """Failure during the generation phase.
+    See docs/defenses.md#failures-and-partial-results."""
     phase = "generation"
 
 
 class PostCheckError(PipelinePhaseError):
+    """Failure during post-generation checking.
+    See docs/defenses.md#failures-and-partial-results."""
     phase = "post_check"
 
 
 class RemediationError(PipelinePhaseError):
+    """Failure while replacing a flagged answer.
+    See docs/defenses.md#failures-and-partial-results."""
     phase = "remediation"

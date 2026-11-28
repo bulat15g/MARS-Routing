@@ -1,4 +1,4 @@
-"""Read the archived defense template catalogue as configuration data."""
+"""Validate the archived defense template catalogue. See docs/configuration.md#defense-settings-and-catalogue."""
 
 from dataclasses import dataclass
 from os import PathLike
@@ -89,5 +89,5 @@ class DefenseTemplatesConfig:
 
 
 def load_defense_templates(path: str | PathLike[str]) -> DefenseTemplatesConfig:
-    """Load template metadata without applying archived support flags to routing."""
+    """Read archived defense metadata from YAML. See docs/configuration.md#defense-settings-and-catalogue."""
     return DefenseTemplatesConfig.from_mapping(read_yaml(path))

@@ -1,26 +1,4 @@
-"""
-MARS — minimal demo.
-
-Runs the *routing* portion of MARS on synthetic mock fixtures
-WITHOUT requiring a downloaded VLM. For each sample the demo:
-
-    1. classifies the image into an AttackType (via routing.classify_attack_type)
-    2. profiles the (mock) target model into a ModelTier
-    3. looks up the recommended defense pipeline from the routing table
-    4. records the routing decision. It never loads a VLM or executes a
-       defense pipeline.
-
-The fixture labels describe which code path a sample is meant to document;
-they are not expected predictions. The images are deliberately blank, so
-this script is not an attack-classification accuracy test.
-
-Environment variables:
-    MARS_RESULTS_DIR   Optional. Where to write demo output JSON.
-                       Default: "./results".
-
-Usage:
-    python -m mars_routing.demo
-"""
+"""Run the routing demo on synthetic fixtures. See docs/tools.md#routing-demo."""
 
 from __future__ import annotations
 

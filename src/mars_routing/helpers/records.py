@@ -1,11 +1,11 @@
-"""Positional compatibility for named results. See docs/architecture.md#result-records."""
+"""Provide positional compatibility for named results. See docs/architecture.md#result-records."""
 
 from collections.abc import Iterator
 from typing import Any, ClassVar
 
 
 class PositionalRecord:
-    """Expose earlier positional operations on a dataclass result."""
+    """Expose earlier positional operations on a dataclass result. See docs/architecture.md#result-records."""
 
     __slots__ = ()
     __match_args__: ClassVar[tuple[str, ...]]

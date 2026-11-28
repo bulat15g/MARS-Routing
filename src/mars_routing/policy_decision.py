@@ -1,4 +1,6 @@
-"""Frozen-holdout deployment decisions and descriptive grouped OOF evaluation."""
+"""Compare frozen holdout policies and describe grouped OOF values.
+See docs/policies.md#frozen-holdout-decision.
+"""
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -44,7 +46,9 @@ class _ComponentSplit:
 
 
 def _component_folds(components, populations, n_folds, seed) -> list[_ComponentSplit]:
-    """Balance whole components using population counts only, never outcomes."""
+    """Allocate whole components by population counts.
+    See docs/policies.md#descriptive-grouped-cross-validation.
+    """
     members = {}
     for index, component in enumerate(components):
         members.setdefault(component, []).append(index)
@@ -56,8 +60,6 @@ def _component_folds(components, populations, n_folds, seed) -> list[_ComponentS
     totals = {population.value: populations.count(population.value) for population in Population}
     counts = {g: {p: sum(populations[i] == p for i in indices) for p in totals}
               for g, indices in members.items()}
-    # Largest (especially rare-population) components first; shuffled ties are
-    # deterministic. The balancing objective never reads labels or outcomes.
     names.sort(key=lambda g: -sum(counts[g][p] / max(1, totals[p]) for p in totals))
     allocation = [[] for _ in range(n_folds)]
     loads = [{p: 0 for p in totals} for _ in range(n_folds)]
@@ -87,11 +89,8 @@ class GroupedBootstrapResult(PositionalRecord):
 
 def grouped_bootstrap_lower(differences, populations, components, *, weight,
                             alpha, n_bootstrap, seed) -> GroupedBootstrapResult:
-    """Resample independent components, retaining every row and both arms.
-
-    Each draw recomputes the two population means with the requested mixture
-    weight. Draws missing a positive-weight population are undefined and are
-    redrawn (reported). Component sizes and population imbalance are retained.
+    """Return an observed lower quantile of paired component draws.
+    See docs/policies.md#component-bootstrap.
     """
     groups = sorted(set(components))
     rng = np.random.RandomState(seed)
@@ -108,7 +107,6 @@ def grouped_bootstrap_lower(differences, populations, components, *, weight,
                 raise ValueError("too few components for a defined population bootstrap")
             continue
         scores.append(math.fsum(w * d for w, d in zip(weights, differences)))
-    # Conservative observed quantile (no interpolation above a sampled value).
     lower = sorted(scores)[max(0, math.floor(alpha * (n_bootstrap - 1)))]
     return GroupedBootstrapResult(lower, rejected)
 
@@ -163,23 +161,17 @@ def _prepare_policy(outcomes, predictions, populations, components, *, weight, a
         raise ValueError("components require nonempty string IDs")
     feasible = feasible_routes(paired.routes, latency_budget, latency_costs)
     values = tuple({r: row[r] for r in feasible} for row in values)
-    cells = tuple(sorted(INPUT_TYPES))  # fixed vocabulary; no held-out signal discovery
+    cells = tuple(sorted(INPUT_TYPES))
     return _PolicyData(values, tuple(predictions), tuple(populations), tuple(components), cells, feasible, weight)
 
 
 def decide_policy(outcomes, predictions, populations, components, *, holdout_components,
                   weight=0.5, alpha=0.05, n_bootstrap=1000, seed=20261104,
                   latency_budget=None, latency_costs=None):
-    """Choose a frozen training policy using independent held-out components.
-
-    holdout_components is a required, nonempty proper subset of component IDs.
-    Both candidates are fitted on the complement and are returned without refit.
-    The table is enabled iff the grouped Hoeffding lower bound is positive.
-    Under independent holdout components and an outcome-independent split,
-    false inclusion probability is at most alpha. The caller establishes these
-    data assumptions; the bootstrap field is descriptive and does not decide.
+    """Fit two candidates and choose using a frozen component holdout.
+    See docs/policies.md#frozen-holdout-decision.
     """
-    n_folds = 2  # preparation validation; this procedure uses one frozen split
+    n_folds = 2
     data = _prepare_policy(
         outcomes, predictions, populations, components, weight=weight, alpha=alpha,
         n_folds=n_folds, n_bootstrap=n_bootstrap, seed=seed,
@@ -232,15 +224,11 @@ def decide_policy(outcomes, predictions, populations, components, *, holdout_com
             "inference_scope": "frozen_training_policies; independent_holdout_components_required"}
 
 
-
 def describe_policy_oof(outcomes, predictions, populations, components, *, weight=0.5,
                         alpha=0.05, n_folds=3, n_bootstrap=1000, seed=20261104,
                         latency_budget=None, latency_costs=None):
-    """Describe paired grouped out-of-fold differences, without deployment choice.
-
-    The bootstrap quantile is approximate, conditional on overlapping fold fits.
-    Returned candidates are refitted on all supplied rows for description only.
-    Use decide_policy with an externally frozen holdout to make a decision.
+    """Describe paired differences from whole-component folds.
+    See docs/policies.md#descriptive-grouped-cross-validation.
     """
     data = _prepare_policy(
         outcomes, predictions, populations, components, weight=weight, alpha=alpha,
@@ -284,11 +272,8 @@ def describe_policy_oof(outcomes, predictions, populations, components, *, weigh
 
 
 def deployment_routing_table(decision, tiers):
-    """Expand a frozen decide_policy result into twelve runtime routing cells.
-
-    The fitted table describes one protected model. The caller explicitly
-    supplies all three runtime tier labels to deploy that same decision across
-    those labels. This helper neither fits outcomes nor changes the decision.
+    """Expand the frozen decision across three explicit runtime tiers.
+    See docs/policies.md#frozen-holdout-decision.
     """
     try:
         labels = [ModelTier(tier) for tier in tiers]

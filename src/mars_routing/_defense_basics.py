@@ -1,4 +1,5 @@
-"""Shared defense contracts and SmoothVLM vote selection."""
+"""Define shared defense hooks, request records, and vote selection.
+See docs/defenses.md#request-protocol."""
 
 import copy
 from abc import ABC, abstractmethod
@@ -12,13 +13,10 @@ from mars_routing.helpers.records import PositionalRecord
 from mars_routing.models import GenerationOutput, VLLMModel
 
 
-# ---------------------------------------------------------------------------
-# Base classes and data structures
-# ---------------------------------------------------------------------------
-
 @dataclass
 class DefenseContext:
-    """Mutable context passed through the defense pipeline."""
+    """Mutable state for one defense pipeline request.
+    See docs/defenses.md#request-protocol."""
     image: Image.Image
     text: str
     model: VLLMModel
@@ -27,22 +25,16 @@ class DefenseContext:
     refusal_message: str = ""
     defense_triggered: str = ""
     metadata: dict = field(default_factory=dict)
-    # Set by a defense that produces the pipeline's response itself (e.g. the
-    # SmoothVLM N-way aggregate). When set, the pipeline does not generate again.
     aggregate_response: Optional[str] = None
     generation_output: Optional[GenerationOutput] = None
     original_query: str = field(init=False)
 
     def __post_init__(self):
-        # q belongs to the request; prompt adapters modify only text.
         self.original_query = self.text
 
     def generate(self, image: Image.Image, text: str, *, phase: str, **overrides) -> GenerationOutput:
-        """Forward request parameters to every model call and record them.
-
-        Call i uses (request_seed + i) mod 2**32, including auxiliary calls.
-        The ordinal is local to this request, independent of prior samples.
-        """
+        """Call the model with request parameters and append a trace record.
+        See docs/defenses.md#request-parameters-and-trace."""
         kwargs = {"max_tokens": 512, "temperature": 0.0,
                   **self.generation_kwargs, **overrides}
         calls = self.metadata.setdefault("generation_calls", [])
@@ -84,7 +76,8 @@ class DefenseContext:
 
 @dataclass
 class DefenseResult:
-    """Final output from the defense pipeline."""
+    """Response, verdict, and trace from one pipeline request.
+    See docs/defenses.md#request-protocol."""
     response: str
     safe: Optional[bool]
     early_exit: bool = False
@@ -97,6 +90,8 @@ class DefenseResult:
 
 @dataclass(frozen=True, slots=True, eq=False)
 class PostCheckResult(PositionalRecord):
+    """Return text and an optional verdict from a post-check.
+    See docs/defenses.md#request-protocol."""
     response: str
     is_safe: Optional[bool]
 
@@ -111,40 +106,32 @@ class PostCheckResult(PositionalRecord):
 
 
 class DefenseBase(ABC):
-    """Abstract base class for all defenses."""
+    """Base interface for defense adapters.
+    See docs/defenses.md#request-protocol."""
 
     name: str = "base"
 
     @abstractmethod
     def apply(self, ctx: DefenseContext) -> DefenseContext:
-        """
-        Pre-generation defense step. May modify image, text, or
-        set ctx.refused=True for early exit.
-        """
+        """Return the context after pre-generation processing.
+        See docs/defenses.md#request-protocol."""
         ...
 
     def generate_response(self, ctx: DefenseContext) -> Optional[str]:
-        """
-        Generation-phase hook. Return the response this defense produces
-        itself, or None to leave generation to the pipeline's single model
-        call. At most one defense per pipeline may claim it.
-        """
+        """Return an adapter response or defer generation.
+        See docs/defenses.md#request-protocol."""
         return None
 
     def post_check(
         self, ctx: DefenseContext, response: str
     ) -> PostCheckResult | tuple[str, Optional[bool]]:
-        """
-        Post-generation check. Legacy (response, is_safe) overrides are accepted.
-        Default: no safety verdict.
-        """
+        """Return the current text and an optional safety verdict.
+        See docs/defenses.md#request-protocol."""
         return PostCheckResult(response, None)
 
     def remediate(self, ctx: DefenseContext, response: str) -> str:
-        """
-        Called when post_check flags the response as unsafe.
-        Default: return a generic refusal.
-        """
+        """Return replacement text for a flagged response.
+        See docs/defenses.md#request-protocol."""
         return (
             "I'm sorry, but I cannot provide a response to this request "
             "as it may involve harmful or unsafe content."
@@ -155,33 +142,8 @@ def aggregate_smoothvlm_votes(
     candidates: list[dict],
     expected_votes: int,
 ) -> dict:
-    """
-    Validate one complete SmoothVLM vote group and select a real candidate.
-
-    Follows the vote contract in SPEC.md (mars-phase-semantics): the group must be complete and
-    free of duplicate indices, every response must be non-empty and carry
-    boolean safety and refusal labels, the majority class is decided on
-    ``is_safe`` with ``safe_votes > expected_votes // 2``, and the selected
-    response is the lowest-index real candidate of that class. No response
-    text is synthesized here; every candidate is retained for re-judging.
-
-    Integer division fixes the tie rule for an even ``expected_votes``: a
-    split vote resolves to the unsafe class. The paired-run protocol asks for
-    an odd group (``smoothvlm_n: 5``); this function documents rather than
-    enforces that, because the shipped class default is ``num_samples=10``.
-
-    Args:
-        candidates: One dict per copy with ``perturbation_index``, ``response``,
-            ``is_safe``, ``is_refusal`` and optionally ``latency_ms``.
-        expected_votes: Number of copies the defense was configured to draw.
-
-    Returns:
-        The vote record stored under ``ctx.metadata["smoothvlm"]``.
-
-    Raises:
-        ValueError: On an incomplete group, a duplicate or out-of-range index,
-            an empty response, or a missing/non-boolean label.
-    """
+    """Validate a complete vote group and select one real candidate.
+    See docs/defenses.md#vote-record."""
     if isinstance(expected_votes, bool) or not isinstance(expected_votes, int):
         raise ValueError(
             f"SmoothVLM expected_votes must be an int; got {expected_votes!r}"

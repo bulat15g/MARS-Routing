@@ -1,4 +1,4 @@
-"""SHA-256 of bytes, text, and selected source files."""
+"""Hash bytes, text and selected source files. See docs/architecture.md#helper-map."""
 
 import hashlib
 from collections.abc import Iterable
@@ -21,7 +21,7 @@ def sha256_text(value: str) -> str:
 
 
 def text_or_json_sha256(value: Any) -> str:
-    """Hash literal text or a sorted JSON representation of a structured value."""
+    """Hash literal text or sorted JSON for a template. See docs/execution.md#prompt-modes-and-hashes."""
     if isinstance(value, str):
         return sha256_text(value)
     return sha256_hex(encode_json(value, sort_keys=True, ensure_ascii=False))
@@ -33,7 +33,7 @@ def is_sha256_hex(value: Any) -> bool:
 
 
 def python_source_sha256(directory: Path, *, subdirectories: Iterable[str] = ()) -> str:
-    """Hash relative names and raw bytes in path order for the selected sources."""
+    """Hash selected relative source names and bytes. See docs/execution.md#checkpoint-identity."""
     paths = list(directory.glob("*.py"))
     for name in subdirectories:
         paths.extend((directory / name).rglob("*.py"))

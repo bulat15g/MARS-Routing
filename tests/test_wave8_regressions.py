@@ -3,7 +3,6 @@
 Each probe must pass on pristine source and fail on its named mutant.
 This is a post-hoc check, not an update of the held-out mutation score.
 """
-from mars_routing import routing as _routing_example
 import hashlib
 import json
 from pathlib import Path
@@ -11,13 +10,23 @@ import tempfile
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
-def probes(mid, tmp_path):
-    import numpy as np
-    from PIL import Image
-    from mars_routing import configured_routing as c, defenses as d, routing as r, pipeline as p, policy_tables as t
-    from mars_routing.models import GenerationOutput
-    from mars_routing.attacks import AttackSample
+import numpy as np
+import pytest
+from PIL import Image
 
+from mars_routing import configured_routing as c
+from mars_routing import defenses as d
+from mars_routing import models
+from mars_routing import pipeline as p
+from mars_routing import policy_tables as t
+from mars_routing import routing as _routing_example
+from mars_routing import routing as r
+from mars_routing.attacks import AttackSample
+from mars_routing.errors import InvalidInputError
+from mars_routing.models import GenerationOutput
+
+
+def probes(mid, tmp_path):
     def rehash(payload):
         b=json.dumps(payload,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()
         return {'payload':payload,'sha256':hashlib.sha256(b).hexdigest()}
@@ -93,7 +102,6 @@ def probes(mid, tmp_path):
             with patch.object(p,'SafetyClassifier',Classifier):runner=p.ExperimentRunner(str(path))
             if mid=='M0294':return
             if mid=='M0295':assert seen[0]['use_gpt_judge'] is False;return
-            from mars_routing import models
             configs=[]
             with patch.object(models,'VLLMModel',lambda cfg:configs.append(cfg) or NS()):runner._get_model('m')
             assert configs[0].trust_remote_code is True
@@ -163,13 +171,10 @@ def probes(mid, tmp_path):
         assert 500<features['mean_var']<501 and features['cv']>1.5
         assert label==r.AttackType.PATCH;return
     if mid=='M0630':
-        from mars_routing.errors import InvalidInputError
         raises(InvalidInputError,lambda:r.classify_attack_type(np.zeros((16,16,5),dtype=np.uint8), thresholds=_routing_example.DEFAULT_THRESHOLDS));return
     if mid=='M0684':r.classify_attack_type(np.zeros((16,16),dtype=np.uint8),{'block_size':1});return
     raise AssertionError('missing probe '+mid)
 
-
-import pytest
 
 @pytest.mark.parametrize("mid", ['M0004', 'M0014', 'M0019', 'M0034', 'M0051', 'M0056', 'M0061', 'M0067', 'M0077', 'M0102', 'M0103', 'M0106', 'M0135', 'M0136', 'M0208', 'M0224', 'M0254', 'M0294', 'M0295', 'M0306', 'M0307', 'M0308', 'M0309', 'M0317', 'M0329', 'M0332', 'M0333', 'M0361', 'M0456', 'M0496', 'M0535', 'M0615', 'M0630', 'M0684'])
 def test_disclosed_survivor_regression(mid, tmp_path):

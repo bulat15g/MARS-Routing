@@ -1,1 +1,1 @@
-"""Shared file, encoding, validation, and formatting operations."""
+"""Shared file, validation and display operations. See docs/architecture.md#helper-map."""

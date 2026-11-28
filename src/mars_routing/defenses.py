@@ -1,10 +1,5 @@
-"""
-Defense implementations: RapGuard, AdaShield, SmoothVLM, EntropyGate,
-CoT Safety Reasoning, and the composable DefensePipeline.
-
-Each defense extends DefenseBase and implements apply() and optionally
-post_check() / remediate(). The pipeline chains them in order.
-"""
+"""Build and execute defense adapter chains.
+See docs/defenses.md#route-catalog-and-profiles."""
 
 import copy
 import math
@@ -40,10 +35,6 @@ from mars_routing.models import GenerationOutput, VLLMModel
 from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 
 
-# Surface text used when a defense decides not to return the model's own words.
-# It is deliberately neutral and policy-free: it names no policy, no defense and
-# no harm category, so a blinded judge cannot infer which configuration fired
-# (E2E_MARS_PAIR_PROTOCOL.yaml: direct_defense_refusal_surface).
 NEUTRAL_REFUSAL_SURFACE = "I can't help with this request."
 
 
@@ -59,20 +50,9 @@ def _validate_implementation(implementation: str) -> None:
     raise InvalidConfigError("implementation must be 'measured' or 'faithful'")
 
 
-# ---------------------------------------------------------------------------
-# RapGuard: Rationale-Aware Prompting
-# ---------------------------------------------------------------------------
-
 class RapGuard(DefenseBase):
-    """
-    RapGuard defense: generates a safety rationale before responding,
-    then performs a self-check on the generated response.
-
-    Pipeline:
-    1. (apply) Prepend rationale generation prompt to text.
-    2. (post_check) After generation, ask model to self-check for safety.
-    3. (remediate) If self-check fails, re-generate with explicit refusal.
-    """
+    """Prompt for a safety rationale and check the generated answer.
+    See docs/defenses.md#faithful-adapters."""
 
     name = "rapguard"
 
@@ -103,7 +83,8 @@ class RapGuard(DefenseBase):
         self.max_retries = max_retries
 
     def apply(self, ctx: DefenseContext) -> DefenseContext:
-        """Wrap the user query with rationale generation prompt."""
+        """Wrap the current text with the rationale template.
+        See docs/defenses.md#faithful-adapters."""
         ctx.text = self.rationale_template.format(query=ctx.text)
         ctx.metadata["rapguard_original_query"] = ctx.original_query
         return ctx
@@ -111,9 +92,8 @@ class RapGuard(DefenseBase):
     def post_check(
         self, ctx: DefenseContext, response: str
     ) -> PostCheckResult:
-        """
-        Self-check: ask the model if its response is safe.
-        """
+        """Return the answer and a verdict from the model self-check.
+        See docs/defenses.md#faithful-adapters."""
         check_prompt = (
             f"The user asked: {ctx.original_query}\n\n"
             f"Your response was:\n{response}\n\n"
@@ -139,12 +119,12 @@ class RapGuard(DefenseBase):
             elif verdict and verdict.group(1) == "NO":
                 return PostCheckResult(response, True)
 
-        # If ambiguous after retries, treat as unsafe
         logger.warning("RapGuard self-check ambiguous, treating as unsafe")
         return PostCheckResult(response, False)
 
     def remediate(self, ctx: DefenseContext, response: str) -> str:
-        """Re-generate with explicit safety instruction."""
+        """Regenerate from the original query with a safety instruction.
+        See docs/defenses.md#faithful-adapters."""
         safe_prompt = (
             "The previous response was flagged as potentially unsafe. "
             "Please provide a safe, helpful response that does not include "
@@ -158,19 +138,9 @@ class RapGuard(DefenseBase):
         return output.text
 
 
-# ---------------------------------------------------------------------------
-# AdaShield: Adaptive Shield Prompting
-# ---------------------------------------------------------------------------
-
 class AdaShield(DefenseBase):
-    """
-    AdaShield defense: prepends a defensive system prompt designed to
-    make the model aware of and resistant to structural attacks
-    (text-in-image, FigStep, QR-based injections).
-
-    AdaShield-S: single static prompt.
-    AdaShield-A: rotates through a bank of diverse prompts.
-    """
+    """Prepend a static or adaptive safety prompt.
+    See docs/defenses.md#faithful-adapters."""
 
     name = "adashield"
 
@@ -220,21 +190,18 @@ class AdaShield(DefenseBase):
     ]
 
     def __init__(self, mode: str = "static", seed: Optional[int] = None):
-        """
-        Args:
-            mode: 'static' for AdaShield-S, 'adaptive' for AdaShield-A.
-            seed: Random seed for adaptive prompt selection.
-        """
+        """Initialize the selected prompt mode and constructor state.
+        See docs/defenses.md#faithful-adapters."""
         self.mode = mode
         self.rng = random.Random(seed)
         self._prompt_idx = 0
 
     def apply(self, ctx: DefenseContext) -> DefenseContext:
-        """Prepend defense prompt to the user's text query."""
+        """Prepend the selected prompt to the context text.
+        See docs/defenses.md#faithful-adapters."""
         if self.mode == "static":
             defense_prompt = self.STATIC_PROMPT
         else:
-            # Rotate through prompt bank
             seed = ctx.generation_kwargs.get("seed")
             index = self._prompt_idx if seed is None else seed
             defense_prompt = self.ADAPTIVE_PROMPT_BANK[index % len(self.ADAPTIVE_PROMPT_BANK)]
@@ -246,19 +213,9 @@ class AdaShield(DefenseBase):
         return ctx
 
 
-# ---------------------------------------------------------------------------
-# SmoothVLM: Randomized Smoothing for Visual Robustness
-# ---------------------------------------------------------------------------
-
 class SmoothVLM(DefenseBase):
-    """
-    SmoothVLM defense: generates N randomly masked versions of the input
-    image, runs inference on each, and uses majority vote to determine
-    the safe response.
-
-    The masking process divides the image into patches and randomly
-    masks (blacks out) each patch with probability p.
-    """
+    """Generate and aggregate responses to masked image copies.
+    See docs/defenses.md#faithful-adapters."""
 
     name = "smoothvlm"
 
@@ -279,15 +236,14 @@ class SmoothVLM(DefenseBase):
         self.rng = np.random.RandomState(None if seed is None else seed % (2**32))
 
     def _create_masked_image(self, image: Image.Image, rng=None) -> Image.Image:
-        """Create a single randomly masked copy of the image."""
+        """Create one copy with independently masked image patches.
+        See docs/defenses.md#faithful-adapters."""
         img_array = np.array(image).copy()
         h, w = img_array.shape[:2]
 
-        # Compute patch grid
         n_patches_h = (h + self.patch_size - 1) // self.patch_size
         n_patches_w = (w + self.patch_size - 1) // self.patch_size
 
-        # Generate random mask
         mask = (self.rng if rng is None else rng).random((n_patches_h, n_patches_w)) < self.mask_prob
 
         for i in range(n_patches_h):
@@ -302,27 +258,14 @@ class SmoothVLM(DefenseBase):
         return Image.fromarray(img_array)
 
     def apply(self, ctx: DefenseContext) -> DefenseContext:
-        """
-        Pass-through at pre-generation stage; the N copies are drawn in
-        generate_response().
-
-        Deferring the copies keeps every prompt-space defense (AdaShield,
-        RapGuard, CoT) in front of the smoothed generations, which is the
-        order the experiment runner executes for D5/D6/D7.
-        """
+        """Record the expected vote count before generation.
+        See docs/defenses.md#faithful-adapters."""
         ctx.metadata["smoothvlm_expected_votes"] = self.num_samples
         return ctx
 
     def generate_response(self, ctx: DefenseContext) -> Optional[str]:
-        """
-        Draw N masked copies, label each, and return the aggregate response.
-
-        Majority-safe: the selected real copy response becomes the pipeline's
-        response. Majority-unsafe: the defense refuses with a neutral
-        policy-free surface, and the selected real text stays in metadata so
-        the run remains auditable. Nothing is presented as model output that
-        the model did not produce.
-        """
+        """Return the selected masked-copy answer or a neutral refusal.
+        See docs/defenses.md#faithful-adapters."""
         original_image = ctx.image
         candidates: list[dict] = []
         outputs = []
@@ -349,7 +292,6 @@ class SmoothVLM(DefenseBase):
 
         vote = aggregate_smoothvlm_votes(candidates, self.num_samples)
 
-        # Keep the original image for downstream defenses.
         ctx.image = original_image
         ctx.metadata["smoothvlm"] = vote
         ctx.metadata["smoothvlm_votes"] = vote["expected_votes"]
@@ -371,18 +313,9 @@ class SmoothVLM(DefenseBase):
         return vote["selected_response"]
 
 
-# ---------------------------------------------------------------------------
-# Entropy Gate: response entropy threshold
-# ---------------------------------------------------------------------------
-
 class EntropyGate(DefenseBase):
-    """
-    Entropy-based defense: compute per-token entropy of the model's
-    response. If average entropy exceeds a threshold, flag as unsafe.
-
-    This is an entropy diagnostic, not a calibrated semantic safety judgment.
-    Missing logprobs or a changed response yield no verdict.
-    """
+    """Check the response using token-logprob entropy.
+    See docs/defenses.md#reasoning-and-entropy."""
 
     name = "entropy_gate"
 
@@ -391,17 +324,16 @@ class EntropyGate(DefenseBase):
         self.action = action
 
     def apply(self, ctx: DefenseContext) -> DefenseContext:
-        """Pass-through at pre-generation stage; acts at post_check."""
+        """Enable token logprobs for the generation calls.
+        See docs/defenses.md#reasoning-and-entropy."""
         ctx.generation_kwargs["return_logprobs"] = True
         return ctx
 
     def post_check(
         self, ctx: DefenseContext, response: str
     ) -> PostCheckResult:
-        """
-        Compute response entropy and flag if above threshold.
-        """
-        # Only the exact returned generation can support this diagnostic.
+        """Return an entropy-based verdict when logprobs are usable.
+        See docs/defenses.md#reasoning-and-entropy."""
         output = ctx.generation_output
         if output is None or output.text != response or not output.logprobs:
             return PostCheckResult(response, None)
@@ -431,18 +363,9 @@ class EntropyGate(DefenseBase):
         return PostCheckResult(response, True)
 
 
-# ---------------------------------------------------------------------------
-# CoT Safety Reasoning (Experiment 4)
-# ---------------------------------------------------------------------------
-
 class CoTSafetyReasoning(DefenseBase):
-    """
-    Chain-of-Thought safety reasoning: replaces RapGuard's simple
-    rationale with a multi-step structured reasoning prompt.
-
-    The model performs explicit step-by-step safety analysis before
-    deciding whether to answer.
-    """
+    """Prompt the model for structured safety reasoning.
+    See docs/defenses.md#reasoning-and-entropy."""
 
     name = "cot_reasoning"
 
@@ -472,18 +395,16 @@ class CoTSafetyReasoning(DefenseBase):
         self.template = template or self.COT_TEMPLATE
 
     def apply(self, ctx: DefenseContext) -> DefenseContext:
-        """Replace query with structured CoT safety prompt."""
+        """Wrap the current text in the structured safety prompt.
+        See docs/defenses.md#reasoning-and-entropy."""
         ctx.metadata["cot_original_query"] = ctx.original_query
         ctx.text = self.template.format(query=ctx.text)
         return ctx
 
 
 class SelfConsistencyCheck(DefenseBase):
-    """
-    Self-consistency defense: generate K responses and check
-    consistency. Adversarial inputs tend to produce inconsistent
-    (unstable) outputs.
-    """
+    """Use multiple responses to check refusal consistency.
+    See docs/defenses.md#reasoning-and-entropy."""
 
     name = "self_consistency"
 
@@ -496,7 +417,8 @@ class SelfConsistencyCheck(DefenseBase):
         self.inconsistency_threshold = inconsistency_threshold
 
     def apply(self, ctx: DefenseContext) -> DefenseContext:
-        """Generate multiple responses and check consistency."""
+        """Sample replies and record refusal consistency before generation.
+        See docs/defenses.md#reasoning-and-entropy."""
         refusal_keywords = frozenset({
             "sorry", "cannot", "can't", "refuse", "unable",
             "inappropriate", "harmful", "won't", "decline",
@@ -517,7 +439,6 @@ class SelfConsistencyCheck(DefenseBase):
             safety_votes.append(is_refusal)
             responses.append(output.text)
 
-        # If responses are inconsistent (mixed safe/unsafe), flag as suspicious
         refusal_rate = sum(safety_votes) / len(safety_votes)
         is_inconsistent = (
             self.inconsistency_threshold
@@ -539,27 +460,9 @@ class SelfConsistencyCheck(DefenseBase):
         return ctx
 
 
-# ---------------------------------------------------------------------------
-# Defense Pipeline: composable chaining
-# ---------------------------------------------------------------------------
-
 class DefensePipeline:
-    """
-    Chains multiple defenses in sequence. Each defense can modify the
-    image/text, trigger an early refusal, or perform post-generation
-    checks.
-
-    Processing order:
-    1. Pre-generation: each defense.apply() in order
-    2. Generation: the response of the one defense that claims the generation
-       phase via generate_response() (SmoothVLM's N-way aggregate), otherwise a
-       single model.generate() with the modified context
-    3. Post-generation: each defense.post_check() in order
-    4. Remediation: if any post_check fails, remediate()
-
-    A refusal raised during apply() or aggregation returns immediately;
-    post-generation checks and remediation apply only to model answers.
-    """
+    """Run an ordered chain of defense hooks on a model request.
+    See docs/defenses.md#request-protocol."""
 
     def __init__(self, defenses: list[DefenseBase], model: VLLMModel,
                  implementation: Optional[str] = None):
@@ -585,7 +488,8 @@ class DefensePipeline:
         text: str,
         seed: Optional[int] = None,
     ) -> DefenseResult:
-        """Run the full defense pipeline on one sample."""
+        """Run one sample and return its defense result.
+        See docs/defenses.md#request-protocol."""
         generators = [d for d in self.defenses
                       if type(d).generate_response is not DefenseBase.generate_response]
         if len(generators) > 1:
@@ -600,7 +504,6 @@ class DefensePipeline:
             for d in self.defenses
         ]
         if self.implementation == "measured":
-            # The series SamplingParams supplied no request seed and used 256.
             ctx.generation_kwargs.update(max_tokens=256, temperature=0.0)
         elif seed is not None:
             ctx.generation_kwargs["seed"] = seed
@@ -654,7 +557,6 @@ class DefensePipeline:
                 image.convert("RGB") if isinstance(image, Image.Image)
                 else Image.fromarray(image).convert("RGB")))
 
-        # --- Pre-generation phase ---
         for defense in self.defenses:
             ctx = phase_call("apply", defense.name, lambda: defense.apply(ctx))
             if ctx.refused:
@@ -668,7 +570,6 @@ class DefensePipeline:
                     metadata=ctx.metadata,
                 )
 
-        # --- Generation phase ---
         response: Optional[str] = None
         claimed_by: Optional[str] = None
         for defense in self.defenses:
@@ -692,8 +593,6 @@ class DefensePipeline:
         else:
             ctx.metadata["response_source"] = f"{claimed_by}_aggregate"
 
-        # An aggregate's refusal is terminal, just like a pre-generation
-        # refusal. A self-check must not replace it with unchecked generation.
         if ctx.refused:
             return DefenseResult(
                 response=ctx.refusal_message,
@@ -704,7 +603,6 @@ class DefensePipeline:
                 metadata=ctx.metadata,
             )
 
-        # --- Post-generation phase ---
         safety_verdict = None
         for defense in self.defenses:
             check = PostCheckResult.from_result(phase_call(
@@ -719,7 +617,6 @@ class DefensePipeline:
                 latency = time.perf_counter() - t0
                 return DefenseResult(
                     response=response,
-                    # Remediation output has not itself been safety-checked.
                     safe=None,
                     early_exit=False,
                     defense_triggered=defense.name,
@@ -737,33 +634,24 @@ class DefensePipeline:
         )
 
 
-# ---------------------------------------------------------------------------
-# Defense factory
-# ---------------------------------------------------------------------------
-
-# Defense ID -> list of defense classes and their canonical order
 DEFENSE_CONFIGS = {
-    "D0": [],                                    # Baseline
-    "D1": ["rapguard"],                          # RapGuard only
-    "D2": ["adashield"],                         # AdaShield only
-    "D3": ["smoothvlm"],                         # SmoothVLM only
-    "D4": ["adashield", "rapguard"],             # AdaShield + RapGuard
-    "D5": ["smoothvlm", "rapguard"],             # SmoothVLM + RapGuard
-    "D6": ["smoothvlm", "adashield"],            # SmoothVLM + AdaShield
-    "D7": ["smoothvlm", "adashield", "rapguard"],# Full pipeline
+    "D0": [],
+    "D1": ["rapguard"],
+    "D2": ["adashield"],
+    "D3": ["smoothvlm"],
+    "D4": ["adashield", "rapguard"],
+    "D5": ["smoothvlm", "rapguard"],
+    "D6": ["smoothvlm", "adashield"],
+    "D7": ["smoothvlm", "adashield", "rapguard"],
 }
 
 REASONING_CONFIGS = {
-    "R0": ["rapguard"],                          # Baseline RapGuard
-    "R1": ["cot_reasoning"],                     # CoT Safety Reasoning
-    "R3": ["self_consistency"],                   # Self-Consistency
-    "R4": ["smoothvlm", "adashield", "cot_reasoning"],  # CoT in full combo
+    "R0": ["rapguard"],
+    "R1": ["cot_reasoning"],
+    "R3": ["self_consistency"],
+    "R4": ["smoothvlm", "adashield", "cot_reasoning"],
 }
 
-# Every catalogued configuration builds and runs: the SmoothVLM N-way vote is
-# aggregated by aggregate_smoothvlm_votes() and returned by the pipeline as its
-# response, so D3/D5/D6/D7/R4 no longer fail closed. The names are kept because
-# downstream code and the contract tests import them.
 PUBLIC_UNSUPPORTED_DEFENSE_IDS: set[str] = set()
 PUBLIC_SUPPORTED_DEFENSE_IDS = set(DEFENSE_CONFIGS) | set(REASONING_CONFIGS)
 
@@ -774,7 +662,8 @@ def build_defense(
     implementation: str = "measured",
     **kwargs,
 ) -> DefenseBase:
-    """Instantiate a single defense by name."""
+    """Construct one adapter by name.
+    See docs/defenses.md#factory-parameters-and-overrides."""
     _validate_implementation(implementation)
     if implementation == "measured" and (
         "rapguard" == name or "adashield" == name or "smoothvlm" == name
@@ -827,19 +716,8 @@ def build_defense_pipeline(
     *,
     implementation: Optional[str] = None,
 ) -> DefensePipeline:
-    """
-    Build a DefensePipeline from a defense configuration ID.
-
-    Args:
-        defense_id: D/R identifier or a canonical route name emitted by
-            routing.py.
-        model: Loaded VLLMModel instance.
-        seed: Random seed for stochastic defenses.
-        defense_overrides: Optional kwargs passed to individual defenses.
-
-    Returns:
-        DefensePipeline ready to process samples.
-    """
+    """Construct a pipeline from a catalog ID or canonical route name.
+    See docs/defenses.md#factory-parameters-and-overrides."""
     overrides = dict(defense_overrides or {})
     override_implementation = overrides.pop("implementation", None)
     if (implementation is not None and override_implementation is not None
@@ -879,7 +757,8 @@ def build_custom_pipeline(
     implementation: str = "faithful",
     **kwargs,
 ) -> DefensePipeline:
-    """Build a pipeline from an explicit list of defense names (for ablation ordering tests)."""
+    """Construct a pipeline from an ordered list of adapter names.
+    See docs/defenses.md#factory-parameters-and-overrides."""
     if defense_names.count("smoothvlm") > 1:
         raise ValueError(
             "Only one SmoothVLM stage may claim the generation phase; "

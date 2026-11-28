@@ -48,10 +48,10 @@ from PIL import Image
 from mars_routing.routing import adaptive_route, design_routing_config
 
 image = Image.new("RGB", (32, 32))
-route, input_type, tier, features = adaptive_route(
+selection = adaptive_route(
     image, "example-model", baseline_hr=0.90, **design_routing_config()
 )
-print(route, input_type.value, tier.value)
+print(selection.route, selection.attack_type.value, selection.model_tier.value)
 ```
 
 For the bundled September series, load the saved thresholds and table once.
@@ -67,23 +67,24 @@ from mars_routing.series_policy import (
 )
 
 series = load_series_policy_record(DEFAULT_SERIES_POLICY)
-route, trace = route_series(image, "medium", policy=series)
+selection = route_series(image, "medium", policy=series)
+print(selection.route, selection.trace["policy_sha256"])
 ```
 
 For a fitted tree accepted for the target model, load its saved `policy.json`
 with `mars_routing.configured_routing.load_tree_policy(path)` and call
 `route_with_policy(image, "medium", tree_policy)` from the same module. Both
-saved-policy routing functions return the route and routing trace. To execute
-defenses, use `run_with_policy(image, text, model, model_tier, policy)` or
+saved-policy routing functions return named results with `route` and `trace`.
+To execute defenses, use `run_with_policy(image, text, model, model_tier, policy)` or
 `run_series(image, text, model, model_tier, policy=series)` with a loaded model.
 For the series, configure the model with `prompt_policy="series_2026_09_05"`.
 
 ## Package and optional backends
 
-The runtime lives in `src/mars_routing/`. The wheel also ships the demo and
-bundles the JSON and YAML files from `configs/` under `mars_routing.configs`.
-The source distribution includes the scripts, tests, fixtures and historical
-Lean model.
+The runtime lives in `src/mars_routing/`. The wheel ships the helpers and demo
+and bundles the JSON and YAML files from `configs/` under `mars_routing.configs`.
+The source distribution includes the topic guides, scripts, tests, fixtures and
+historical Lean model.
 
 | Area | Modules |
 |---|---|
@@ -91,6 +92,17 @@ Lean model.
 | Defense construction and experiment execution | `defenses`, `measured_adapters`, `execution_config`, `pipeline` |
 | Model loading, metrics and benchmark inputs | `models`, `metrics`, `attacks` |
 | Offline fitting and policy evaluation | `calibration`, `policy_tables`, `policy_decision` |
+| File and format boundaries | `helpers`, `_pipeline_storage` |
+
+Start with the architecture and routing guides, then follow the links for the
+part of the package you plan to use.
+
+- [Architecture](docs/architecture.md) for the package layout, helper boundaries and result records.
+- [Routing](docs/routing.md) and [policy evaluation](docs/policies.md) for image features, route selection and deployment decisions.
+- [Calibration](docs/calibration.md) for loading fit exports and saving a fitted classifier.
+- [Defense adapters](docs/defenses.md) and [benchmark inputs](docs/benchmark-inputs.md) for model requests, traces and sample formats.
+- [Execution](docs/execution.md), [configuration](docs/configuration.md) and [metrics](docs/metrics.md) for running cells, resuming checkpoints and interpreting results.
+- [Tools](docs/tools.md) for the demo, calibration and archive commands.
 
 Base installation provides NumPy, Pillow and Loguru. Optional backends are
 loaded when their features are used. The extras below can be installed from the

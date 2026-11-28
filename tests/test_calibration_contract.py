@@ -1,5 +1,6 @@
 """Fit-only grouping, selection, and sklearn/JSON traversal parity."""
 
+import copy
 import hashlib
 import json
 import tempfile
@@ -59,7 +60,6 @@ def synthetic_export():
 
 class CalibrationContractTest(unittest.TestCase):
     def test_in_memory_fit_contract_cannot_be_bypassed_with_new_digest(self):
-        import copy
         rows, manifest, config = synthetic_export()
         cases = []
         changed = copy.deepcopy(rows)

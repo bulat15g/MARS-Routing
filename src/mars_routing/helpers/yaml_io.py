@@ -1,4 +1,4 @@
-"""Read YAML without loading the optional parser on module import."""
+"""Delegate YAML reads to the optional parser. See docs/architecture.md#dependency-boundaries."""
 
 import importlib
 from os import PathLike

@@ -1,4 +1,4 @@
-"""Generation backend for the saved-series replay command."""
+"""Generate responses for a saved replay cohort. See docs/tools.md#saved-series-replay-and-label-comparison."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,7 +24,6 @@ class _PreparedSample:
 def generate(args, records, select_cohort):
     saved = [row for path in args.records for row in records(path)]
     cohort = select_cohort(saved, records(args.inputs), args.model, args.mode, args.count)
-    # All input and route gates run before loading any model.
     policy = (
         series_policy.load_series_policy_record(series_policy.DEFAULT_SERIES_POLICY)
         if args.mode == "mars" else None
@@ -56,7 +55,6 @@ def generate(args, records, select_cohort):
         prepared.append(_PreparedSample(old, image, digest, route))
     output = Path(args.output)
     ensure_directory(output.parent)
-    # Refuse overwriting prior evidence before model loading.
     with output.open("x", encoding="utf-8") as stream:
         model = models.load_model(args.model, config_override={
             "local_path": args.model_path, "prompt_policy": "series_2026_09_05",

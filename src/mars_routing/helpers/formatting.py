@@ -1,4 +1,4 @@
-"""Display optional measurements and format filenames with run seeds."""
+"""Format optional measurements and seed-qualified filenames. See docs/architecture.md#helper-map."""
 
 
 def optional_decimal(value, places: int) -> str:

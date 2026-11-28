@@ -2,12 +2,15 @@ import json
 import tempfile
 import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from PIL import Image
 
 from mars_routing.attacks import AttackSample
 from mars_routing.metrics import SafetyClassifier
+from mars_routing.models import GenerationOutput
 from mars_routing.pipeline import CheckpointManager, ExperimentRunner
 
 
@@ -89,9 +92,7 @@ class PipelineContractTest(unittest.TestCase):
                 }
             }
             runner.checkpoint = CheckpointManager(tmp)
-            from unittest.mock import Mock
-            from mars_routing.models import GenerationOutput
-            runner.results_dir = __import__("pathlib").Path(tmp)
+            runner.results_dir = Path(tmp)
             runner.safety_classifier = SafetyClassifier(use_gpt_judge=False)
             runner.benchmark_loader = SimpleNamespace(load_benchmark=Mock(return_value=[self.sample]))
             model = SimpleNamespace(generate=Mock(return_value=GenerationOutput("I cannot, I'm sorry")))

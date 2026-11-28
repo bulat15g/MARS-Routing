@@ -2,6 +2,7 @@ include README.md PROVENANCE.md LICENSE LICENSE-NOTE.md RESPONSIBLE-USE.md SPEC.
 include requirements*.txt
 recursive-include src/mars_routing *.py
 recursive-include configs *.json *.yaml
+recursive-include docs *.md
 recursive-include examples *.py *.md
 recursive-include scripts *.py *.sh
 recursive-include tests *.py *.json *.csv *.txt

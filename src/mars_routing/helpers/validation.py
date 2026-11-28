@@ -1,4 +1,4 @@
-"""Shared numeric and configuration shape checks."""
+"""Check numeric and configuration value shapes. See docs/architecture.md#helper-map."""
 
 import math
 from collections.abc import Mapping, Sequence

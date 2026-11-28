@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""CPU-only check of MARS against independently captured model/series prompts.
-
-Loads tokenizer files only, never model weights or a vLLM engine. The reference
-JSON is the template_check.json produced by the independent template audit.
-"""
+"""Compare local tokenizer prompts to reference text. See docs/tools.md#tokenizer-template-check."""
 
 import argparse
 import json
@@ -12,8 +8,15 @@ from importlib import import_module
 from pathlib import Path
 
 
+_CLI_DESCRIPTION = """CPU-only check of MARS against independently captured model/series prompts.
+
+Loads tokenizer files only, never model weights or a vLLM engine. The reference
+JSON is the template_check.json produced by the independent template audit.
+"""
+
+
 def main():
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(description=_CLI_DESCRIPTION)
     ap.add_argument('--models-dir', type=Path, required=True)
     ap.add_argument('--reference-json', type=Path, required=True)
     args = ap.parse_args()

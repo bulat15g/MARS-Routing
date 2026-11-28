@@ -1,4 +1,4 @@
-"""PyTorch generation for the Hugging Face model adapter."""
+"""Generate with the Hugging Face model adapter. See docs/execution.md#models-and-requests."""
 
 from __future__ import annotations
 

@@ -1,7 +1,5 @@
-"""Factory route names, adapter coverage, and measured-cost selection.
-
-This module uses only the standard library and knows no routing table.
-Coverage concerns adapter membership, not empirical safety or equivalence.
+"""Define factory routes, adapter coverage, and measured-cost selection.
+See docs/routing.md#assigned-and-covering-modes.
 """
 
 from collections.abc import Mapping
@@ -26,7 +24,7 @@ ROUTE_TO_DEFENSE_ID = {
     "smoothvlm+adashield": "D6",
     "smoothvlm+adashield+rapguard": "D7",
 }
-ROUTE_ORDER = tuple(ROUTE_TO_DEFENSE_ID)  # D0, ..., D7: deterministic ties.
+ROUTE_ORDER = tuple(ROUTE_TO_DEFENSE_ID)
 ROUTE_ADAPTERS = {
     name: frozenset() if name == "none" else frozenset(name.split("+"))
     for name in ROUTE_ORDER
@@ -34,11 +32,15 @@ ROUTE_ADAPTERS = {
 
 
 class RoutingInfeasibleError(ValueError):
-    """No admissible route meets the supplied measured budget."""
+    """Report that no admissible route meets the measured budget.
+    See docs/routing.md#assigned-and-covering-modes.
+    """
 
 
 def route_covers(candidate: str, required: str) -> bool:
-    """Whether candidate contains every adapter required by the cell."""
+    """Check whether the candidate contains every required adapter.
+    See docs/routing.md#assigned-and-covering-modes.
+    """
     if candidate not in ROUTE_ADAPTERS or required not in ROUTE_ADAPTERS:
         raise ValueError("unsupported factory route")
     return ROUTE_ADAPTERS[required] <= ROUTE_ADAPTERS[candidate]
@@ -47,7 +49,9 @@ def route_covers(candidate: str, required: str) -> bool:
 def measured_costs(
     latency_costs: Mapping[str, float], required_routes: tuple[str, ...],
 ) -> dict[str, float]:
-    """Reject absent, negative, or non-finite measurements; never impute costs."""
+    """Validate a measured cost profile for the required routes.
+    See docs/routing.md#assigned-and-covering-modes.
+    """
     if not isinstance(latency_costs, Mapping):
         raise InvalidBudgetError("latency_costs must be a measured route mapping")
     if any(name not in ROUTE_TO_DEFENSE_ID for name in latency_costs):
@@ -69,7 +73,9 @@ def feasible_routes(
     candidates: tuple[str, ...], latency_budget: float | None = None,
     latency_costs: Mapping[str, float] | None = None,
 ) -> tuple[str, ...]:
-    """Filter an explicit candidate set; costs and budget use the same units."""
+    """Filter explicit candidates by a measured route budget.
+    See docs/routing.md#assigned-and-covering-modes.
+    """
     if not candidates or any(name not in ROUTE_TO_DEFENSE_ID for name in candidates):
         raise InvalidConfigError("candidates must be nonempty supported factory routes")
     if latency_budget is not None:
@@ -93,11 +99,8 @@ def select_covering_route(
     required: str, latency_budget: float | None = None,
     latency_costs: Mapping[str, float] | None = None,
 ) -> str:
-    """Explicit opt-in minimization over routes covering the assigned adapters.
-
-    A cost-aware call requires all eight measurements to certify minimality.
-    No adapter is removed to meet a budget. Infeasibility raises before inference.
-    Equal costs choose the lowest factory ID.
+    """Select a minimum-cost covering route when costs are supplied.
+    See docs/routing.md#assigned-and-covering-modes.
     """
     if required not in ROUTE_TO_DEFENSE_ID:
         raise InvalidConfigError("unsupported required route")
@@ -113,10 +116,8 @@ def select_assigned_route(
     required: str, latency_budget: float | None = None,
     latency_costs: Mapping[str, float] | None = None,
 ) -> str:
-    """Execute the assigned cell exactly; a budget only checks admissibility.
-
-    Only the assigned route needs a measurement. Adapter inclusion implies
-    neither utility dominance nor equivalence, so no substitute is searched.
+    """Check and return the assigned route.
+    See docs/routing.md#assigned-and-covering-modes.
     """
     feasible_routes((required,), latency_budget, latency_costs)
     return required

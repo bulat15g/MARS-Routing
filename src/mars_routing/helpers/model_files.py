@@ -1,4 +1,4 @@
-"""Read the declared or locally recorded revision of model weights."""
+"""Resolve model files and read revision metadata. See docs/execution.md#checkpoint-identity."""
 
 from pathlib import Path
 
@@ -23,11 +23,7 @@ def resolve_model_path(config) -> str:
 
 
 def weight_revision(model_config):
-    """Identify a supplied revision or local HF snapshot; absence remains explicit.
-
-    This reads only metadata, never weight tensors. A revision identifies the
-    declared snapshot; it is not a content digest of all weight files.
-    """
+    """Return a declared or locally recorded revision. See docs/execution.md#checkpoint-identity."""
     for key in ("weights_revision", "revision"):
         if model_config.get(key):
             return {"value": str(model_config[key]), "source": key}

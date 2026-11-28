@@ -1,4 +1,4 @@
-"""Read CSV rows and render demo routing results."""
+"""Read CSV rows and render demo routing results. See docs/architecture.md#helper-map."""
 
 import csv
 import os

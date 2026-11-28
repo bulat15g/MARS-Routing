@@ -1,4 +1,6 @@
-"""Validated routing records shared by the policy interpreters."""
+"""Define shared routing inputs and result records.
+See docs/routing.md#design-table-and-records.
+"""
 
 from __future__ import annotations
 
@@ -79,6 +81,10 @@ class FeatureParams:
 
 @dataclass(frozen=True, slots=True)
 class RoutingThresholds:
+    """Hold the eight parameters of threshold classification.
+    See docs/routing.md#threshold-classification.
+    """
+
     edge_threshold: int | float
     entropy_threshold: int | float
     cv_threshold: int | float
@@ -89,7 +95,6 @@ class RoutingThresholds:
     block_size: int
 
     def validate(self) -> None:
-        # Keep numeric validation at classification, after image normalization.
         if type(self.block_size) is not int or self.block_size <= 0:
             raise InvalidConfigError("block_size must be a positive integer")
         for field in fields(self):
@@ -111,7 +116,11 @@ RoutingKey: TypeAlias = tuple[AttackType | str, ModelTier | str]
 
 @dataclass(frozen=True, slots=True)
 class RoutingTable:
-    cells: Mapping[RoutingKey, str]  # Historical tuple-key view.
+    """Snapshot a complete table of supported factory routes.
+    See docs/routing.md#design-table-and-records.
+    """
+
+    cells: Mapping[RoutingKey, str]
     _routes: Mapping[RoutingCell, str] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:

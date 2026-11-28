@@ -1,4 +1,4 @@
-"""Tune the input-type classifier on exported rows and save it with a route table."""
+"""Fit a classifier from exported rows and write its policy. See docs/tools.md#offline-classifier-tools."""
 
 from __future__ import annotations
 
@@ -12,8 +12,11 @@ from mars_routing.calibration import (
 )
 
 
+_CLI_DESCRIPTION = """Tune the input-type classifier on exported rows and save it with a route table."""
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=_CLI_DESCRIPTION)
     parser.add_argument("--fit-rows", type=Path, required=True)
     parser.add_argument("--fit-manifest", type=Path, required=True)
     parser.add_argument("--config", type=Path, required=True)

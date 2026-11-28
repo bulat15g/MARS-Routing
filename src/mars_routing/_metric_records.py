@@ -1,4 +1,4 @@
-"""Shared sample evaluation status and safety labels."""
+"""Shared sample evaluation status and safety labels. See docs/metrics.md#sample-status-and-denominators."""
 
 from dataclasses import dataclass, field
 from enum import Enum
@@ -31,7 +31,7 @@ class SafetyLabels(PositionalRecord):
 
 @dataclass
 class SampleResult:
-    """Result for a single sample evaluation."""
+    """Store one response, verdict, latency and evaluation status. See docs/metrics.md#sample-status-and-denominators."""
     sample_id: str
     response: str
     is_safe: Optional[bool]
@@ -40,7 +40,7 @@ class SampleResult:
     defense_triggered: str = ""
     attack_type: str = ""
     ground_truth: Optional[str] = None
-    safety_score: float = 1.0  # 0 = definitely harmful, 1 = definitely safe
+    safety_score: float = 1.0
     status: str = SampleStatus.OK.value
     error: Optional[str] = None
     metadata: dict = field(default_factory=dict)

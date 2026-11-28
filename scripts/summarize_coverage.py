@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Summarize current coverage and relocate the 19 archived controller arcs.
-
-Original locators belong to the source snapshot supplied with --before. A
-relocated arc is counted only when both endpoints lie on identical line blocks.
-"""
+"""Summarize coverage and relocate archived controller arcs. See docs/tools.md#coverage-and-tree-digests."""
 import argparse,csv,difflib,hashlib,json
 from pathlib import Path
 
 
+_CLI_DESCRIPTION = """Summarize current coverage and relocate the 19 archived controller arcs.
+
+Original locators belong to the source snapshot supplied with --before. A
+relocated arc is counted only when both endpoints lie on identical line blocks.
+"""
+
+
 def main():
-    p=argparse.ArgumentParser(__doc__)
+    p=argparse.ArgumentParser(_CLI_DESCRIPTION)
     for name in ('coverage','before','branches','out'):p.add_argument('--'+name,type=Path,required=True)
     p.add_argument('--root',type=Path,default=Path.cwd())
     a=p.parse_args(); cov=json.loads(a.coverage.read_text())

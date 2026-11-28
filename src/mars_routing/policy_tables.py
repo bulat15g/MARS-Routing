@@ -1,13 +1,5 @@
-"""Pure finite-table computations for one protected model; no generation or fit.
-
-effects[true_type][route] is the value to maximize (e.g. measured utility).
-confusion[true_type][predicted_type] is P(predicted_type | true_type), not
-counts and not its transpose. priors[true_type] is P(true_type). Each matrix
-is rectangular with explicit cells. Probabilities must sum to one; missing
-effects, priors and costs are errors. Values are inputs, not safety guarantees.
-The type-marginal model equals the policy value only under the mean-independence
-condition E[Y(d)|T,c(X)] = E[Y(d)|T] (or the weaker criterion in theory 1.3).
-The *_rows / row_* functions instead use the paired input-by-route matrix.
+"""Compute finite-table values for one protected model.
+See docs/policies.md#factored-evaluation.
 """
 
 from collections.abc import Mapping, Sequence
@@ -101,21 +93,8 @@ def build_routing_table(
     latency_budget: float | None = None,
     latency_costs: dict[str, float] | None = None,
 ) -> dict[str, str]:
-    """Maximize the type-marginal model independently in each prediction cell.
-
-    Return predicted_type -> route for one model, to be placed in the desired
-    profile column of a saved configuration. Candidate routes are exactly the
-    columns of effects, shared by all cells. Costs must cover these candidates;
-    a budget is a per-route constraint, not an average-cost allowance. Tied
-    floating-point scores choose the lowest factory ID (D0–D7).
-    This is R_f, not the row-level R*: mean-independence as described in the
-    module docstring suffices for equality to the actual policy objective.
-
-    If P(prediction) is zero, Bayes' posterior is undefined: use the supplied
-    prior explicitly for that unreachable cell. This completes the table
-    without affecting its expected value. Such a completion can change an
-    adversarial value; set unreachable cells explicitly before that analysis.
-    No feasible route raises ValueError.
+    """Maximize factored utility independently for each prediction.
+    See docs/policies.md#factored-evaluation.
     """
     model = _joint(effects, confusion, priors)
     values, prior = model.marginals.values, model.marginals.prior
@@ -126,7 +105,6 @@ def build_routing_table(
         mass = math.fsum(joint[label][pred] for label in values)
         weights = ({label: joint[label][pred] / mass for label in values}
                    if mass > 0 else prior)
-        # max preserves feasible's factory-ID order in exact ties.
         table[pred] = max(feasible, key=lambda name: math.fsum(
             weights[label] * values[label][name] for label in values
         ))
@@ -137,11 +115,8 @@ def expected_policy_value(
     table: dict[str, str], effects: dict[str, dict[str, float]],
     confusion: dict[str, dict[str, float]], priors: dict[str, float],
 ) -> float:
-    """V_f = sum_a sum_b p[a] C[b|a] effects[a][T[b]].
-
-    This model quantity equals the policy value under mean-independence, not
-    for arbitrary dependence of predictions on row outcomes within a type.
-    In general the difference is the covariance correction of theory 1.2.
+    """Return the table value under the true-type marginal model.
+    See docs/policies.md#factored-evaluation.
     """
     model = _joint(effects, confusion, priors)
     values, joint = model.marginals.values, model.probabilities
@@ -156,7 +131,9 @@ def best_constant_route(
     latency_budget: float | None = None,
     latency_costs: dict[str, float] | None = None,
 ) -> dict[str, str | float]:
-    """Return {route, value} for the best feasible input-independent route."""
+    """Return the best feasible constant route and its value as a dictionary.
+    See docs/policies.md#factored-evaluation.
+    """
     return best_constant_route_record(
         effects, priors, latency_budget=latency_budget, latency_costs=latency_costs,
     ).to_wire()
@@ -176,7 +153,9 @@ def best_constant_route_record(
     latency_budget: float | None = None,
     latency_costs: dict[str, float] | None = None,
 ) -> BestConstantRoute:
-    """Return the best feasible input-independent route and its expected value."""
+    """Return the best feasible constant route and its value as a record.
+    See docs/policies.md#factored-evaluation.
+    """
     model = _effects_and_priors(effects, priors)
     values, prior = model.values, model.prior
     feasible = feasible_routes(model.routes, latency_budget, latency_costs)
@@ -191,7 +170,9 @@ def oracle_value(
     latency_budget: float | None = None,
     latency_costs: dict[str, float] | None = None,
 ) -> float:
-    """Expected value of a feasible-route oracle observing the true input type."""
+    """Return the value of an oracle selecting routes by true input type.
+    See docs/policies.md#factored-evaluation.
+    """
     model = _effects_and_priors(effects, priors)
     values, prior = model.values, model.prior
     feasible = feasible_routes(model.routes, latency_budget, latency_costs)
@@ -203,14 +184,8 @@ def worst_case_value(
     table: dict[str, str], effects: dict[str, dict[str, float]],
     priors: dict[str, float], reachable_predictions: dict[str, list[str]],
 ) -> float:
-    """The weaker type-level model: sum_a p[a] min_b effects[a][T[b]].
-
-    The attacker selects a reachable prediction separately for each true type;
-    priors and effects remain fixed. Reachability is supplied, not inferred
-    from a confusion matrix. Empty sets are errors even for zero-prior types.
-    It omits row dependence. It is an upper bound on row_worst_case_value
-    when each type's set is the intersection of its rows' reachable sets;
-    for a union of those sets neither ordering holds in general (theory 6.1).
+    """Compute worst-case value over reachable predictions by true type.
+    See docs/policies.md#reachability-and-worst-case-value.
     """
     model = _effects_and_priors(effects, priors)
     values, prior, routes = model.values, model.prior, model.routes
@@ -286,19 +261,8 @@ def build_routing_table_rows(
     outcomes, predictions, *, weights=None, prediction_types=None,
     latency_budget=None, latency_costs=None,
 ) -> dict[str, str]:
-    """Empirical R*: maximize paired-row utility in each prediction cell (4.1).
-
-    outcomes[i][route] and predictions[i] refer to the same input. All route
-    outcomes must be present, including on zero-weight rows; no imputation is
-    performed. Weights are nonnegative and normalized by their positive sum.
-    Utility may be any finite real number. Candidate routes are the outcome
-    columns, filtered by the supplied per-route measured budget. Equal float
-    scores choose the lowest factory ID.
-
-    prediction_types optionally includes cells with no positive-weight rows.
-    Complete these cells using the global row mean; this does not affect the
-    empirical average but can affect the adversarial value. Neither fitting
-    nor evaluating on these rows supplies an out-of-sample guarantee.
+    """Maximize paired-row utility independently for each prediction.
+    See docs/policies.md#paired-evaluation.
     """
     paired = _row_outcomes(outcomes, weights)
     values, weight = paired.values, paired.weights
@@ -317,7 +281,9 @@ def build_routing_table_rows(
 
 
 def row_policy_value(table, outcomes, predictions, *, weights=None) -> float:
-    """Weighted paired-row mean Y_i(R(c_i)); exact on supplied rows under A1."""
+    """Return the weighted value of the table on aligned paired rows.
+    See docs/policies.md#paired-evaluation.
+    """
     paired = _row_outcomes(outcomes, weights)
     values, weight, routes = paired.values, paired.weights, paired.routes
     predictions = _row_labels(predictions, len(values), "predictions")
@@ -330,12 +296,8 @@ def row_policy_value(table, outcomes, predictions, *, weights=None) -> float:
 
 
 def row_worst_case_value(table, outcomes, reachable_predictions, *, weights=None) -> float:
-    """V_wc^row = weighted mean_i min_{b in A_i} Y_i(R(b)) (6.1).
-
-    Reachability is an aligned nonempty set per input, supplied by the caller.
-    Interpreting it as the actual transformed-input worst case additionally
-    requires outcome preservation under those transformations (A2). Neither
-    reachability nor A2 is inferred from the data by this function.
+    """Minimize each row's utility over its reachable predictions.
+    See docs/policies.md#reachability-and-worst-case-value.
     """
     paired = _row_outcomes(outcomes, weights)
     values, weight, routes = paired.values, paired.weights, paired.routes
@@ -355,7 +317,9 @@ def row_worst_case_value(table, outcomes, reachable_predictions, *, weights=None
 
 
 def row_image_value(outcomes, routes, *, weights=None) -> float:
-    """F(S) = weighted mean_i min_{d in S} Y_i(d), for explicit nonempty S (6.2)."""
+    """Average the row minima over an explicit set of routes.
+    See docs/policies.md#reachability-and-worst-case-value.
+    """
     paired = _row_outcomes(outcomes, weights)
     available = paired.routes
     if (not isinstance(routes, (list, tuple, set, frozenset)) or not routes
@@ -366,11 +330,8 @@ def row_image_value(outcomes, routes, *, weights=None) -> float:
 
 
 def estimate_confusion(true_types, predictions, *, weights=None, prediction_types=None):
-    """Empirical C[true][pred] = weighted conditional prediction frequency.
-
-    True-type rows are the observed types and must have positive total weight.
-    prediction_types may include unobserved columns, which then contain zero.
-    Undefined zero-mass conditional rows raise rather than being imputed.
+    """Estimate conditional prediction frequencies from weighted rows.
+    See docs/policies.md#confusion-and-regret.
     """
     true_types = _sequence(true_types, "true_types")
     weight = _row_weights(len(true_types), weights)
@@ -389,13 +350,8 @@ def estimate_confusion(true_types, predictions, *, weights=None, prediction_type
 
 
 def estimate_regret_matrix(table, outcomes, true_types, *, weights=None):
-    """Empirical K[t][b] = p(t)*(max_d u(d,t)-u(R(b),t)) (3.1).
-
-    p and the type-marginal means u are estimated from aligned paired rows.
-    This includes the empirical prior factor, not just conditional regret.
-    Together with estimate_confusion it defines the factorized model criterion
-    -<C,K>; it is not the exact empirical policy loss if predictions and route
-    outcomes depend on each other within a true type (theory 1.2).
+    """Estimate prior-weighted marginal regret from paired rows.
+    See docs/policies.md#confusion-and-regret.
     """
     paired = _row_outcomes(outcomes, weights)
     values, weight, routes = paired.values, paired.weights, paired.routes
@@ -409,7 +365,6 @@ def estimate_regret_matrix(table, outcomes, true_types, *, weights=None):
         mass = math.fsum(weight[i] for i in indices)
         if mass <= 0:
             raise ValueError("each observed true type must have positive total weight")
-        # Compute p(t)*u directly to avoid unnecessary division/multiplication.
         totals = {route: math.fsum(weight[i] * values[i][route] for i in indices) for route in routes}
         best = max(totals.values())
         result[label] = {pred: best - totals[route] for pred, route in sorted(table.items())}
@@ -417,7 +372,9 @@ def estimate_regret_matrix(table, outcomes, true_types, *, weights=None):
 
 
 def regret_score(confusion, regret) -> float:
-    """Return -<C,K> for compatible conditional C and nonnegative weighted K."""
+    """Score a conditional confusion matrix against weighted regret.
+    See docs/policies.md#confusion-and-regret.
+    """
     if (not isinstance(confusion, Mapping) or not confusion
             or not isinstance(regret, Mapping) or set(confusion) != set(regret)):
         raise ValueError("confusion and regret true-type rows must match and be nonempty")

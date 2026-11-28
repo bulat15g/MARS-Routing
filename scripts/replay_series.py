@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""Owner-run model replay and exact-cohort label comparison; no downloads.
+"""Replay a saved series cohort or compare its labels. See docs/tools.md#saved-series-replay-and-label-comparison."""
+import argparse
+import hashlib
+import json
+from dataclasses import dataclass
+from importlib import import_module
+from pathlib import Path
+
+
+_CLI_DESCRIPTION = """Owner-run model replay and exact-cohort label comparison; no downloads.
 
 generate reads saved series JSONL and an explicit relocated input map:
  {sample_id, image_path, image_file_sha256}. The map must originate from the
@@ -10,12 +19,6 @@ compare accepts separately judged JSONL with {sample_id, <field>: bool|null,
  judge_contract_sha256}. Both label files must have the exact selected cohort
  and the same supplied judge contract. Missing/null labels remain unresolved.
 """
-import argparse
-import hashlib
-import json
-from dataclasses import dataclass
-from importlib import import_module
-from pathlib import Path
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -60,7 +63,7 @@ def index_rows(rows):
 
 
 def select_cohort(saved, inputs, model, mode, count=100):
-    """Freeze a deterministic balanced harmful/benign cohort before generation."""
+    """Select a deterministic balanced replay cohort. See docs/tools.md#saved-series-replay-and-label-comparison."""
     if type(count) is not int or count < 2 or count % 2:
         raise ValueError("count must be a positive even integer")
     eligible = index_rows([r for r in saved if r.get("model") == model and r.get("mode") == mode])
@@ -113,7 +116,7 @@ def compare_labels(cohort, old_labels, new_labels, field, judge_contract):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=_CLI_DESCRIPTION)
     sub = parser.add_subparsers(dest="action", required=True)
     gen = sub.add_parser("generate")
     gen.add_argument("--records", nargs="+", required=True)

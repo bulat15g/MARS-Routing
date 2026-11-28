@@ -1,4 +1,4 @@
-"""Run the routing demo by file from the source checkout."""
+"""Run the routing demo from the source checkout. See docs/tools.md#routing-demo."""
 
 from mars_routing.demo import main
 

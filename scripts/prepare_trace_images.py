@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Relocate only the input images needed for a recorded-trace CPU audit.
-
-Reads existing owner-supplied maps and benchmark metadata; copies files into a
-new audit directory. Images must resolve under --data-root or an explicit
---image-root. No weights or inference calls.
-"""
+"""Stage input images for the recorded-trace audit. See docs/tools.md#trace-image-staging-and-audit."""
 import argparse
 import hashlib
 import json
@@ -12,11 +7,19 @@ from pathlib import Path
 import shutil
 
 
+_CLI_DESCRIPTION = """Relocate only the input images needed for a recorded-trace CPU audit.
+
+Reads existing owner-supplied maps and benchmark metadata; copies files into a
+new audit directory. Images must resolve under --data-root or an explicit
+--image-root. No weights or inference calls.
+"""
+
+
 def rows(path): return [json.loads(s) for s in path.read_text().splitlines() if s.strip()]
 
 
 def main():
-    p=argparse.ArgumentParser(__doc__)
+    p=argparse.ArgumentParser(_CLI_DESCRIPTION)
     for name in ('smoke','replay','series-inputs','data-root','out'): p.add_argument('--'+name,type=Path,required=True)
     p.add_argument('--image-root', action='append', type=Path, default=[],
                    help='additional allowed root for image paths in the input maps')

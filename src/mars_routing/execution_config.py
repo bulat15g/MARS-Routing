@@ -1,4 +1,4 @@
-"""Validated settings for the reference runner and YAML model loader."""
+"""Validated settings for the runner and YAML model loader. See docs/configuration.md#experiment-and-benchmark-settings."""
 
 from __future__ import annotations
 
@@ -138,7 +138,7 @@ class ModelSettings:
 def build_model_config(
     config: ExecutionConfig | ConfigMapping, model_key: str, factory: Callable[..., ModelConfigT]
 ) -> ModelConfigT:
-    """Build a model's public config without importing or binding its class."""
+    """Build a public model config using the caller-supplied factory. See docs/configuration.md#model-settings."""
     if isinstance(config, ExecutionConfig):
         return config.models[model_key].build(factory, config.hardware)
     data = _mapping(config, "config")
@@ -213,7 +213,7 @@ class BenchmarkSuiteSettings:
 
 
 def benchmark_names(data: ConfigMapping) -> list[str]:
-    """Return benchmark entries in their configured order."""
+    """List benchmark entries in configured order. See docs/configuration.md#experiment-and-benchmark-settings."""
     return [name for name in data if name not in {"data_root", "allow_synthetic"}]
 
 
@@ -357,7 +357,6 @@ class ExecutionConfig:
     benchmarks: BenchmarkSuiteSettings = field(init=False)
     judge: JudgeSettings = field(init=False)
     defenses: DefenseSettings = field(init=False)
-    # Manifest identity depends on explicitly supplied fields and extension values.
     _manifest_source: ConfigMapping = field(init=False, repr=False, compare=False)
 
     def __post_init__(
@@ -383,7 +382,7 @@ class ExecutionConfig:
 
     @property
     def manifest_source(self) -> ConfigMapping:
-        """Return a copy of the original fields for checkpoint serialization."""
+        """Return a copy of the original input fields. See docs/configuration.md#experiment-and-benchmark-settings."""
         return deepcopy(self._manifest_source)
 
     @classmethod

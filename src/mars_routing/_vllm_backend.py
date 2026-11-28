@@ -1,4 +1,4 @@
-"""Optional vLLM model loader."""
+"""Optional vLLM model loader. See docs/architecture.md#sdk-cache-behavior."""
 
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ if TYPE_CHECKING:
 
 
 def load_engine(config: ModelConfig, model_path: str) -> _VLLMLoad:
-    # Resolve the current SDK so a preloaded backend also honors injected SDKs.
     sdk = vllm if modules.get("vllm") is vllm else import_module("vllm")
     sampling_params = sdk.SamplingParams
     logger.info(

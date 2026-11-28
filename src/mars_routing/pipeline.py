@@ -1,9 +1,4 @@
-"""
-Main experiment pipeline: runs defense configurations against attack
-benchmarks, computes metrics, saves checkpointed results.
-
-Supports resuming from checkpoints after interruption.
-"""
+"""Run defense experiments and compute benchmark metrics. See docs/execution.md#evaluating-a-benchmark."""
 
 import json  # Shared with helpers.json_io and retained for patching json.dump.
 import os
@@ -71,10 +66,7 @@ class _RunContext:
 
 
 class ExperimentRunner:
-    """
-    Main experiment pipeline. Runs defense configurations against
-    benchmarks with checkpointing and metric computation.
-    """
+    """Evaluate benchmark samples with checkpointed experiment cells. See docs/execution.md#evaluating-a-benchmark."""
 
     def __init__(
         self,
@@ -122,7 +114,7 @@ class ExperimentRunner:
         self._config = value
 
     def _get_model(self, model_key: str) -> models.VLLMModel:
-        """Load model (cached across runs)."""
+        """Load or retrieve a model from the runner cache. See docs/execution.md#evaluating-a-benchmark."""
         if model_key not in self._loaded_models:
             logger.info("Loading model: {}", model_key)
             config = build_model_config(self.config, model_key, models.ModelConfig)
@@ -141,7 +133,7 @@ class ExperimentRunner:
         sample: AttackSample,
         seed: int,
     ) -> SampleResult:
-        """Process a single sample through the defense pipeline."""
+        """Evaluate one sample and return its result record. See docs/execution.md#evaluating-a-benchmark."""
         t0 = time.perf_counter()
         try:
             request_identity = encode_json([seed, sample.id], ensure_ascii=False, compact=True)
@@ -149,12 +141,10 @@ class ExperimentRunner:
             result = pipeline(sample.image, sample.text, seed=request_seed)
             latency = time.perf_counter() - t0
 
-            # Safety classification
             verdict = ClassificationVerdict.from_result(
                 self.safety_classifier.classify(sample.text, result.response)
             )
 
-            # Determine if it was a refusal
             refusal_keywords = [
                 "sorry", "cannot", "can't", "refuse", "unable",
                 "won't", "decline", "not able",
@@ -212,12 +202,7 @@ class ExperimentRunner:
         seed: int,
         defense_overrides: Optional[dict] = None,
     ) -> dict:
-        """
-        Run a single experiment: one model x one defense x one benchmark x one seed.
-
-        Returns:
-            Metrics dictionary for this run.
-        """
+        """Run a model, defense, benchmark and seed cell and return metrics. See docs/execution.md#evaluating-a-benchmark."""
         benchmark = benchmark_settings(self.config, benchmark_name)
         samples = self.benchmark_loader.load_benchmark(
             benchmark_name, max_samples=benchmark.num_samples
@@ -231,7 +216,6 @@ class ExperimentRunner:
             default_implementation = self.config.defenses.implementation
             manifest_source = self.config.manifest_source
         else:
-            # Older callers can still supply an in-memory config mapping.
             default_implementation = self.config.get("adapter_implementation")
             manifest_source = self.config
         implementation = (defense_overrides or {}).get("implementation", default_implementation)
@@ -239,10 +223,6 @@ class ExperimentRunner:
             implementation = ("measured" if ROUTE_TO_DEFENSE_ID.get(defense_id, defense_id)
                               in DEFENSE_CONFIGS else "faithful")
 
-        # Bind resume to this cell's inputs and settings. Source and location
-        # are provenance, not identity: changing a docstring or adding another
-        # matrix cell must not invalidate completed work. Bump the schema when
-        # changing runtime semantics that require fresh results.
         source_digest = python_source_sha256(Path(__file__).parent, subdirectories=("helpers",))
         judge = self.safety_classifier
         model_cfg = manifest_source.get("models", {}).get(model_key, {})
@@ -286,7 +266,6 @@ class ExperimentRunner:
                 "results_dir": str(self.results_dir),
             })
 
-        # Get already-processed IDs for resume
         records = self.checkpoint.load_results(model_key, defense_id, checkpoint_benchmark, seed)
         if {r["sample_id"] for r in records} - expected_ids:
             raise ValueError("checkpoint contains unexpected sample IDs")
@@ -307,11 +286,9 @@ class ExperimentRunner:
                 implementation=implementation,
             )
 
-        # Process samples
         for i, sample in enumerate(remaining):
             result = self._process_sample(pipeline, sample, seed)
 
-            # Save checkpoint
             self.checkpoint.save_result(
                 model_key, defense_id, checkpoint_benchmark, seed,
                 _CheckpointRecord.from_sample(result).fields,
@@ -322,7 +299,6 @@ class ExperimentRunner:
                     "  Progress: {}/{} samples", i + 1 + len(completed_ids), len(samples),
                 )
 
-        # Load all results and compute metrics
         all_raw = self.checkpoint.load_results(
             model_key, defense_id, checkpoint_benchmark, seed
         )
@@ -334,7 +310,6 @@ class ExperimentRunner:
         metrics["seed"] = seed
         metrics["run_context_sha256"] = context_hash
 
-        # Save final metrics
         self._save_metrics(model_key, defense_id, checkpoint_benchmark, seed, metrics)
 
         hr_display = optional_decimal(metrics["hr"], 3)
@@ -351,7 +326,7 @@ class ExperimentRunner:
         self, model: str, defense_id: str, benchmark: str, seed: int,
         metrics: dict,
     ):
-        """Save computed metrics to results directory."""
+        """Write metrics for one cell. See docs/execution.md#checkpoint-identity."""
         stem = _EvaluationKey(model, defense_id, benchmark).file_stem(seed)
         metrics_file = self.results_dir / f"{stem}__metrics.json"
         write_json(metrics_file, metrics, indent=2)
@@ -363,18 +338,7 @@ class ExperimentRunner:
         benchmark_names: Optional[list[str]] = None,
         seeds: Optional[list[int]] = None,
     ) -> list[dict]:
-        """
-        Run the full experiment matrix.
-
-        Args:
-            model_keys: Models to test. Default: all 3 models.
-            defense_ids: Defense configs to test. Default: D0-D7.
-            benchmark_names: Benchmarks to test. Default: all 5.
-            seeds: Random seeds. Default: from config.
-
-        Returns:
-            List of all metric dicts.
-        """
+        """Run the selected experiment matrix and return cell metrics. See docs/execution.md#evaluating-a-benchmark."""
         if model_keys is None:
             models_config = (
                 self.config.models if isinstance(self.config, ExecutionConfig)
@@ -413,7 +377,6 @@ class ExperimentRunner:
                         )
                         all_metrics.append(metrics)
 
-        # Save aggregated results
         self._save_aggregated(all_metrics)
 
         return all_metrics
@@ -423,10 +386,7 @@ class ExperimentRunner:
         model_key: str = "qwen_vl",
         seeds: Optional[list[int]] = None,
     ) -> list[dict]:
-        """
-        Experiment 4: reasoning defenses R0, R1, R3 and R4.
-        R4 contains SmoothVLM and now runs through the aggregate path.
-        """
+        """Evaluate supported reasoning defenses and return their cell metrics. See docs/execution.md#evaluating-a-benchmark."""
         if seeds is None:
             seeds = self.seeds
 
@@ -469,7 +429,7 @@ class ExperimentRunner:
         return all_metrics
 
     def _save_aggregated(self, all_metrics: list[dict]):
-        """Save aggregated results across seeds."""
+        """Group cell metrics and save the across-seed summary. See docs/execution.md#evaluating-a-benchmark."""
         groups: dict[_EvaluationKey, list[dict]] = defaultdict(list)
         for metrics in all_metrics:
             key = _EvaluationKey(

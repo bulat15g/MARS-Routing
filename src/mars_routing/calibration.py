@@ -1,8 +1,5 @@
-"""Offline selection of an input-type classifier and export with a route table.
-
-The classifier is fitted on exported tuning rows only. The table is supplied
-separately or copied from the design default; classifier fitting does not
-estimate adapter effects or tune the routing table.
+"""Fit and export an offline input-type classifier with a route table.
+See docs/calibration.md#grouped-search.
 """
 
 from __future__ import annotations
@@ -109,7 +106,9 @@ class FitExportWire(PositionalRecord):
 
 @dataclass(frozen=True, slots=True)
 class FitExport:
-    """The fit rows and their verified export manifest."""
+    """Hold validated tuning rows and their export manifest.
+    See docs/calibration.md#fit-export-and-validation.
+    """
 
     rows: tuple[FitRow, ...]
     manifest: FitManifest
@@ -119,6 +118,10 @@ class FitExport:
 
 
 def validate_config(config: Any) -> dict[str, Any]:
+    """Validate the wire configuration for the predeclared fit search.
+    See docs/calibration.md#fit-configuration.
+    """
+
     required = {
         "schema_version", "available_features", "depths", "n_folds", "seed",
         "attack_to_clean_penalty", "criterion", "min_samples_leaf",
@@ -168,7 +171,9 @@ def rows_digest(rows: Any) -> str:
 
 
 def validate_fit_export_objects(rows: Any, manifest: Any) -> None:
-    """Apply the same complete contract to file-loaded and in-memory exports."""
+    """Validate fit rows against their export manifest.
+    See docs/calibration.md#fit-export-and-validation.
+    """
     if (not has_exact_keys(manifest, {
             "schema_version", "namespace", "source_namespace", "split",
             "n_rows", "fit_rows_sha256", "feature_params",
@@ -216,7 +221,9 @@ def validate_fit_export_objects(rows: Any, manifest: Any) -> None:
 
 
 def load_fit_export(rows_path: str | Path, manifest_path: str | Path) -> FitExportWire:
-    """Accept only the physically exported tuning file and its manifest."""
+    """Load the exported fit JSONL rows and their manifest.
+    See docs/calibration.md#fit-export-and-validation.
+    """
     manifest = read_json(manifest_path, encoding="utf-8")
     with open_jsonl(rows_path, encoding="utf-8",
                     blank_error=PolicyError("empty line in fit export")) as entries:
@@ -241,6 +248,10 @@ def _fit_export_snapshot(rows: list[dict[str, Any]], manifest: dict[str, Any]) -
 
 
 def parse_fit_export(rows: Any, manifest: Any) -> FitExport:
+    """Validate in-memory fit inputs and return their snapshot.
+    See docs/calibration.md#fit-export-and-validation.
+    """
+
     validate_fit_export_objects(rows, manifest)
     return _fit_export_snapshot(rows, manifest)
 
@@ -259,7 +270,9 @@ class _FitIdentityKey:
 
 
 def component_groups(rows: Sequence[FitRow | Mapping[str, Any]]) -> list[str]:
-    """Connected components of shared text or either image hash within fit."""
+    """Group fit rows connected by shared text or image hashes.
+    See docs/calibration.md#identity-components.
+    """
     identities = tuple(row if isinstance(row, FitRow) else _FitIdentity(
         row["sample_id"], row["text_sha256"], row["source_image_sha256"], row["feature_image_sha256"],
     ) for row in rows)
@@ -284,8 +297,6 @@ def component_groups(rows: Sequence[FitRow | Mapping[str, Any]]) -> list[str]:
                 union(index, owner[key])
             else:
                 owner[key] = index
-        # The same bytes can appear as a source hash in one row and a feature
-        # hash in another. Join across those two image hash columns as well.
         for name in ("source_image_sha256", "feature_image_sha256"):
             key = _FitIdentityKey("any_image_sha256", getattr(row, name))
             if key in owner:
@@ -431,15 +442,8 @@ def fit_policy(
     outcomes: dict[str, dict[str, float]] | None = None,
     model_tier: str = ModelTier.MEDIUM.value,
 ) -> LegacyFitResult:
-    """Return a saved classifier, supplied/default table, candidate log and tree.
-
-    The optional negative_expected_regret score is -<C_hat,K_hat> from the
-    true-type marginal model (theory 3.1/3.3), estimated on each held-out fold.
-    It is not exact row policy value when prediction and potential outcomes
-    remain dependent within a true type. Outcomes are paired route utilities
-    keyed by exactly the fit sample IDs; no held-out test rows are accepted.
-    Their digest and the model profile are recorded in the candidate log.
-    The default score and saved-policy schema remain unchanged.
+    """Fit from wire inputs and return the saved policy, log, and tree.
+    See docs/calibration.md#output-and-provenance.
     """
     fit_config = parse_fit_config(config)
     result = fit_policy_records(
@@ -458,7 +462,9 @@ def fit_policy_records(
     outcomes: dict[str, dict[str, float]] | None = None,
     model_tier: str = ModelTier.MEDIUM.value,
 ) -> FitResult:
-    """Fit from validated snapshots and return the typed policy and search results."""
+    """Fit from validated snapshots and return the policy and search results.
+    See docs/calibration.md#grouped-search.
+    """
     rows, manifest = export.rows, export.manifest
     if isinstance(routing_table, RoutingTable):
         table = routing_table
@@ -483,8 +489,6 @@ def fit_policy_records(
         if not isinstance(outcomes, dict) or set(outcomes) != {row.sample_id for row in rows}:
             raise PolicyError("outcomes must cover exactly the fit sample IDs")
         paired = [outcomes[row.sample_id] for row in rows]
-        # Validate rectangular finite outcomes before importing sklearn or
-        # starting the classifier search, including unavailable table routes.
         try:
             estimate_regret_matrix(decision_table, paired, [row.label for row in rows])
         except (TypeError, ValueError) as exc:

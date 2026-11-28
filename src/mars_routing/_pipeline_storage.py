@@ -1,4 +1,4 @@
-"""Checkpoint records and manifest persistence for experiment runs."""
+"""Persist checkpoint records and manifests. See docs/execution.md#durability-and-recovery."""
 
 import json
 from dataclasses import dataclass
@@ -28,7 +28,7 @@ class _EvaluationKey:
 
 
 def _checkpoint_status(entry: dict) -> str:
-    """Infer fail-closed status for records written before status was added."""
+    """Read explicit status or infer it for a legacy row. See docs/execution.md#durability-and-recovery."""
     if "status" in entry:
         return entry["status"]
     metadata = entry.get("metadata") or {}
@@ -45,7 +45,6 @@ def _checkpoint_status(entry: dict) -> str:
 
 @dataclass(frozen=True)
 class _CheckpointRecord:
-    # Keep the fields as read, including omitted legacy fields and extensions.
     fields: dict
     status: str
 
@@ -92,7 +91,7 @@ class _CheckpointRecord:
 
 
 class CheckpointManager:
-    """Manages experiment checkpoints for crash recovery."""
+    """Append result rows and recover checkpoint state. See docs/execution.md#durability-and-recovery."""
 
     def __init__(self, checkpoint_dir: str):
         self.checkpoint_dir = ensure_directory(checkpoint_dir)
@@ -112,7 +111,7 @@ class CheckpointManager:
         self, model: str, defense_id: str, benchmark: str, seed: int,
         expected_samples: set[str],
     ) -> bool:
-        """Check if a run is already complete."""
+        """Report whether every expected ID has a terminal row. See docs/execution.md#durability-and-recovery."""
         if not isinstance(expected_samples, set):
             raise ValueError("completion requires the exact expected ID set")
         cp_path = self.checkpoint_path(model, defense_id, benchmark, seed)
@@ -130,7 +129,7 @@ class CheckpointManager:
     def get_completed_ids(
         self, model: str, defense_id: str, benchmark: str, seed: int
     ) -> set[str]:
-        """Get set of already-processed sample IDs."""
+        """Return the IDs whose latest rows are terminal. See docs/execution.md#durability-and-recovery."""
         cp_path = self.checkpoint_path(model, defense_id, benchmark, seed)
         if not cp_path.exists():
             return set()
@@ -145,19 +144,18 @@ class CheckpointManager:
         self, model: str, defense_id: str, benchmark: str, seed: int,
         result: dict,
     ):
-        """Append a single result to the checkpoint file."""
+        """Append and sync one result to its checkpoint. See docs/execution.md#durability-and-recovery."""
         cp_path = self.checkpoint_path(model, defense_id, benchmark, seed)
         append_jsonl(cp_path, result)
 
     def load_results(
         self, model: str, defense_id: str, benchmark: str, seed: int
     ) -> list[dict]:
-        """Load all results from a checkpoint file."""
+        """Read the latest valid fields for each checkpoint ID. See docs/execution.md#durability-and-recovery."""
         cp_path = self.checkpoint_path(model, defense_id, benchmark, seed)
         if not cp_path.exists():
             return []
 
-        # JSONL is append-only. Keep the newest record for a retried sample.
         results_by_id: dict[str, _CheckpointRecord] = {}
 
         def warn_incomplete_tail(line_number: int) -> None:

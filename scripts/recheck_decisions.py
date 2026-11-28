@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Recompute archived holdout decisions from exported paired endpoints on CPU.
-
-Reads decisions.csv and decisions_full.json without modifying either. The
-full record supplies exactly the original train/holdout indices. OOF rows
-are descriptive and are deliberately outside this deployment comparison.
-"""
+"""Recompute archived holdout decisions on CPU. See docs/tools.md#route-and-decision-rechecks."""
 import argparse
 import json
 from dataclasses import dataclass
@@ -12,6 +7,14 @@ from pathlib import Path
 
 from mars_routing.helpers.tabular import read_csv_rows as _read_csv
 from mars_routing.policy_decision import DeploymentChoice, decide_policy
+
+
+_CLI_DESCRIPTION = """Recompute archived holdout decisions from exported paired endpoints on CPU.
+
+Reads decisions.csv and decisions_full.json without modifying either. The
+full record supplies exactly the original train/holdout indices. OOF rows
+are descriptive and are deliberately outside this deployment comparison.
+"""
 
 MENU = ('none', 'adashield', 'smoothvlm+adashield+rapguard')
 
@@ -35,14 +38,12 @@ class DecisionCheck:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(__doc__)
+    parser = argparse.ArgumentParser(_CLI_DESCRIPTION)
     parser.add_argument('--inputs', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     endpoints = _read_csv(args.inputs / 'input_endpoints.csv')
     metadata = _read_csv(args.inputs / 'input_metadata.csv')
-    # series field names are preserved in the metadata export; endpoints name
-    # old/fresh explicitly. Derive primary membership from fresh IDs below.
     fresh_ids = {r['id'] for r in endpoints if r['dataset'] == 'fresh'}
     primary = {r['id'] for r in metadata if r['id'] in fresh_ids and not r['stratum'].startswith('ordinary')}
     full = json.loads((args.inputs/'decisions_full.json').read_text())
@@ -61,7 +62,6 @@ def main() -> None:
             holdout_components=held, weight=weight, alpha=float(old['alpha']),
             n_bootstrap=int(old['n_bootstrap']), seed=int(old['seed']))
         differences = tuple(k for k in saved if saved[k] != new[k])
-        # CSV is an independent serialized check of all non-fold fields.
         csv_differences = []
         for k, v in new.items():
             if k == 'folds':

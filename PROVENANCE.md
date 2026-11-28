@@ -7,7 +7,10 @@
 replaced internal references with [SPEC.md](SPEC.md) requirements, and documented
 attack sources and external inputs. Its series JSON has a recomputed integrity
 digest because the public metadata is part of the digest. The 2.0.0 source
-release includes the routing and execution interfaces, configurations, and CPU tests.
+release includes the routing and execution interfaces, configurations, CPU tests
+and topic guides. Shared file handling and encoding live in
+`mars_routing.helpers`. [Package architecture](docs/architecture.md)
+describes the layout and result interfaces.
 Model weights, real benchmark datasets, archived executors and recorded model
 outputs are obtained separately. See [CITATION.cff](CITATION.cff).
 
@@ -196,8 +199,9 @@ From the repository root, `PYTHONPATH=src python -m tests.run_wave7_mutations
 --map-only --before BEFORE_ROOT` attempts to map all 425 rows. Supply the exact
 archived source root containing `src/` or `software/mars/src/`, with source
 bytes that match the recorded SHA-256 values. The mapper relocates into
-`src/mars_routing/`, including the move of `DefenseContext` to
-`_defense_basics.py`. It verifies original byte ranges and AST scope, then
+`src/mars_routing/`, including `DefenseContext` in `_defense_basics.py`,
+checkpoint scopes in `_pipeline_storage.py` and `finite_number` in
+`helpers/validation.py`. It verifies original byte ranges and AST scope, then
 requires a unique identical byte block or a unique exact token for the same
 operator and qualified AST scope in both sources. Missing, changed or ambiguous
 locators can remain unmappable after a refactor. Mapping mode prints JSON to

@@ -1,13 +1,14 @@
 """Regression and finite permutation contracts for the execution layer (CPU mocks)."""
 
 import hashlib
-from itertools import permutations
 import json
 import math
-from pathlib import Path
+import os
 import tempfile
-from types import SimpleNamespace
 import unittest
+from itertools import permutations
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from PIL import Image
@@ -20,7 +21,7 @@ from mars_routing.defenses import (
 )
 from mars_routing.metrics import GPTSafetyJudge, SafetyClassifier
 from mars_routing.models import GenerationOutput
-from mars_routing.pipeline import CheckpointManager, ExperimentRunner
+from mars_routing.pipeline import CheckpointManager, ExperimentRunner, compute_metrics
 
 
 class RecordingModel:
@@ -289,7 +290,6 @@ class Wave3ResumeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             runner = self.make_runner(tmp)
             runner.run_single('model', 'D0', 'bench', 4)
-            from mars_routing.pipeline import compute_metrics
             with patch('mars_routing.pipeline.compute_metrics', wraps=compute_metrics) as compute:
                 runner.run_single('model', 'D0', 'bench', 4)
             restored = compute.call_args.args[0]
@@ -300,7 +300,7 @@ class Wave3ResumeTest(unittest.TestCase):
     def test_manifest_is_atomically_replaced_and_failed_write_leaves_no_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
             runner = self.make_runner(tmp)
-            original_replace = __import__('os').replace
+            original_replace = os.replace
             with patch('mars_routing.pipeline.os.replace', wraps=original_replace) as replace:
                 runner.run_single('model', 'D0', 'bench', 4)
             replace.assert_called_once()

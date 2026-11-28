@@ -1,7 +1,5 @@
-"""Saved input-type classifier and routing-table interpreter.
-
-The default table is a copy of the design table. A saved configuration can
-carry any complete table of supported factory routes. No runtime training.
+"""Validate and interpret saved tree policies.
+See docs/policies.md#saved-trees.
 """
 
 from __future__ import annotations
@@ -35,7 +33,9 @@ SCHEMA = "mars-tree-policy-1"
 
 
 class PolicyError(InvalidConfigError):
-    """Invalid policy, unsupported feature, or unusable input."""
+    """Report an invalid tree policy, feature value, or fit input.
+    See docs/policies.md#saved-trees.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +111,9 @@ class TreeSearch:
 
 @dataclass(frozen=True, slots=True)
 class TreePolicy:
-    """Validated runtime snapshot returned by parse_tree_policy or load_tree_policy."""
+    """Hold a validated classifier, routing table, and fit metadata.
+    See docs/policies.md#saved-trees.
+    """
 
     classifier: TreeClassifier
     routing_table: RoutingTable
@@ -139,6 +141,10 @@ def _tree_payload(classifier: TreeClassifier, table: RoutingTable,
 
 
 def canonical_bytes(value: Any) -> bytes:
+    """Encode the canonical JSON bytes used for tree and fit digests.
+    See docs/policies.md#saved-trees.
+    """
+
     try:
         return encode_json(
             value, sort_keys=True, compact=True, ensure_ascii=False, allow_nan=False,
@@ -175,7 +181,9 @@ def valid_feature_params(value: Any) -> bool:
 
 
 def validate_policy(policy: Any) -> dict[str, Any]:
-    """Validate the entire runtime contract, including all hash-protected fields."""
+    """Validate the hash and full wire contract of a saved tree.
+    See docs/policies.md#saved-trees.
+    """
     _exact_keys(policy, {"payload", "sha256"}, "policy")
     payload = policy["payload"]
     _exact_keys(
@@ -295,7 +303,9 @@ def make_policy(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_policy(path: str | Path) -> dict[str, Any]:
-    """Load the legacy mutable wire policy."""
+    """Load a validated, mutable tree policy dictionary.
+    See docs/policies.md#saved-trees.
+    """
     return validate_policy(read_json(path, encoding="utf-8"))
 
 
@@ -321,11 +331,17 @@ def _tree_snapshot(policy: dict[str, Any]) -> TreePolicy:
 
 
 def parse_tree_policy(policy: Any) -> TreePolicy:
-    """Validate a wire policy and snapshot it for repeated classification."""
+    """Validate a wire policy and return a runtime snapshot.
+    See docs/policies.md#saved-trees.
+    """
     return _tree_snapshot(validate_policy(policy))
 
 
 def load_tree_policy(path: str | Path) -> TreePolicy:
+    """Load a saved tree as a validated runtime snapshot.
+    See docs/policies.md#saved-trees.
+    """
+
     return parse_tree_policy(read_json(path, encoding="utf-8"))
 
 
@@ -336,6 +352,9 @@ def build_tree_policy(classifier: TreeClassifier, table: RoutingTable,
 
 
 def predict_features(features: Mapping[str, float], policy: TreePolicy | dict[str, Any]) -> str:
+    """Apply the tree to selected feature values and return its leaf class.
+    See docs/policies.md#saved-trees.
+    """
     if not isinstance(policy, TreePolicy):
         validate_policy(policy)
         policy = _tree_snapshot(policy)
@@ -345,7 +364,6 @@ def predict_features(features: Mapping[str, float], policy: TreePolicy | dict[st
         if name not in features:
             raise PolicyError(f"missing feature: {name}")
         _finite_number(features[name], name)
-        # sklearn performs this cast even if the fitted tree has a single leaf.
         try:
             values[name] = struct.unpack("=f", struct.pack("=f", float(features[name])))[0]
         except (OverflowError, struct.error) as exc:
@@ -371,12 +389,8 @@ def route_with_policy(
     latency_costs: dict[str, float] | None = None,
     execution_mode: str = ExecutionMode.ASSIGNED.value,
 ) -> SavedRoute:
-    """Predict an input type, then apply routing.route to the saved table.
-
-    A tree reaches unknown only through an explicit unknown leaf declared in
-    its four-class list. Legacy three-class trees keep their exact predictions;
-    invalid inputs raise PolicyError rather than being reclassified as unknown.
-    Budget/cost errors propagate as ValueError before any model call.
+    """Route an image by a saved tree and return the route and trace.
+    See docs/policies.md#saved-policy-execution.
     """
     if not isinstance(policy, TreePolicy):
         validate_policy(policy)
@@ -444,7 +458,9 @@ def run_with_policy(
     execution_mode: str = ExecutionMode.ASSIGNED.value,
     implementation: str = "measured",
 ) -> ConfiguredRun:
-    """Route with the saved configuration and enforce budgets before inference."""
+    """Select and execute a saved-policy route, returning the traced result.
+    See docs/policies.md#saved-policy-execution.
+    """
     selection = SavedRoute.from_result(route_with_policy(
         image, model_tier, policy,
         latency_budget=latency_budget, latency_costs=latency_costs,

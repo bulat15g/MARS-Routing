@@ -1,9 +1,5 @@
-"""Execute the saved September threshold policy, without changing defaults.
-
-The bundled policy retains the reference thresholds and tuning results.
-Its public metadata is included in the integrity digest.
-Only three thresholds are marked calibrated by that file; the remaining
-threshold choices and fixed feature parameters retain their original status.
+"""Execute the saved September threshold policy.
+See docs/policies.md#archived-series.
 """
 from __future__ import annotations
 
@@ -34,7 +30,9 @@ DEFAULT_SERIES_POLICY = bundled_config_path(__file__, "series_2026_09_05.json")
 
 @dataclass(frozen=True, slots=True)
 class SeriesPolicy:
-    """Validated series routing data with a snapshot of its archival wire form."""
+    """Snapshot validated series thresholds, routes, and archival JSON.
+    See docs/policies.md#archived-series.
+    """
 
     document: InitVar[Any]
     policy_sha256: str = field(init=False)
@@ -60,6 +58,9 @@ class SeriesPolicy:
 
 
 def validate_series_policy(policy: Any) -> dict[str, Any]:
+    """Check the series digest and threshold and routing table keys.
+    See docs/policies.md#archived-series.
+    """
     if not isinstance(policy, dict) or policy.get("schema_version") != 3:
         raise InvalidConfigError("expected a series schema-3 threshold policy")
     try:
@@ -91,26 +92,30 @@ def _read_series_document(path: str | Path) -> Any:
 
 
 def load_series_policy(path: str | Path) -> dict[str, Any]:
-    """Load the mutable wire document for callers inspecting or editing JSON."""
+    """Load a validated, mutable series document.
+    See docs/policies.md#archived-series.
+    """
     return validate_series_policy(_read_series_document(path))
 
 
 def parse_series_policy(policy: Any) -> SeriesPolicy:
-    """Validate and compile a wire policy for repeated routing."""
+    """Validate and compile a series document for repeated routing.
+    See docs/policies.md#archived-series.
+    """
     return SeriesPolicy(policy)
 
 
 def load_series_policy_record(path: str | Path) -> SeriesPolicy:
-    """Load and compile once for use with route_series and run_series."""
+    """Load and compile a series configuration from a file.
+    See docs/policies.md#archived-series.
+    """
     return parse_series_policy(_read_series_document(path))
 
 
 def route_series(image, model_tier, policy: SeriesPolicy | dict[str, Any] | None = None, *,
                  latency_budget=None, latency_costs=None) -> SavedRoute:
-    """Use calibrated priority thresholds and the saved design table exactly.
-
-    model_tier is required; the archived series explicitly supplies medium.
-    Input representation follows the series: PIL RGB.
+    """Route a decoded RGB image with the saved thresholds and table.
+    See docs/policies.md#archived-series.
     """
     if policy is None:
         raise InvalidConfigError("explicit series policy required; call load_series_policy(path)")
@@ -140,10 +145,8 @@ def route_series(image, model_tier, policy: SeriesPolicy | dict[str, Any] | None
 
 def run_series(image, text, model, model_tier, policy: SeriesPolicy | dict[str, Any] | None = None, *,
                latency_budget=None, latency_costs=None):
-    """Routing plus measured adapters; model prompt_policy must be set separately.
-
-    For archived chat templates use ModelConfig(prompt_policy='series_2026_09_05').
-    This helper loads no weights and never falls back to EXAMPLE_MODEL_TIERS.
+    """Route and execute with measured adapters using the supplied model.
+    See docs/policies.md#archived-series.
     """
     selection = SavedRoute.from_result(route_series(
         image, model_tier, policy, latency_budget=latency_budget, latency_costs=latency_costs,

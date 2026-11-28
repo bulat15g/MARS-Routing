@@ -1,4 +1,4 @@
-"""Shared model generation records."""
+"""Shared model generation records. See docs/architecture.md#result-records."""
 
 from dataclasses import dataclass, field
 from typing import Any, Optional
@@ -8,7 +8,7 @@ from mars_routing.helpers.records import PositionalRecord
 
 @dataclass(frozen=True, slots=True, eq=False)
 class TokenLogprob(PositionalRecord):
-    """A token and its log probability."""
+    """Store a token and its log probability. See docs/architecture.md#result-records."""
 
     token: str
     logprob: float
@@ -49,7 +49,7 @@ class _HFLoad:
 
 @dataclass
 class GenerationOutput:
-    """Wrapper for model generation output."""
+    """Store generated text, timing and optional token details. See docs/architecture.md#result-records."""
     text: str
     logprobs: Optional[list[list[TokenLogprob | tuple[str, float]]]] = None
     token_ids: Optional[list[int]] = None

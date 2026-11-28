@@ -1,4 +1,4 @@
-"""Optional Hugging Face model and processor loader."""
+"""Load Hugging Face models and processors. See docs/execution.md#models-and-requests."""
 
 from __future__ import annotations
 

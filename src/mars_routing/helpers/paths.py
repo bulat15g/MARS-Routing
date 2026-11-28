@@ -1,4 +1,4 @@
-"""Path resolution and output directory preparation."""
+"""Resolve paths and prepare output directories. See docs/architecture.md#helper-map."""
 
 import os
 from pathlib import Path
@@ -21,15 +21,12 @@ def ensure_directory(path) -> Path:
 
 
 def models_dir() -> str:
-    """Root directory containing locally-cached model weights.
-
-    Override via env var MARS_MODELS_DIR. Default: "./models".
-    """
+    """Return the configured model root. See docs/configuration.md#model-settings."""
     return os.environ.get("MARS_MODELS_DIR", "./models")
 
 
 def resolve_local_path(subdir: str) -> str:
-    """Resolve a local model directory under MARS_MODELS_DIR."""
+    """Resolve a registry subdirectory under the model root. See docs/configuration.md#model-settings."""
     return str(Path(models_dir()) / subdir)
 
 

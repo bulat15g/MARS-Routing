@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check explicit series configuration against the 400 saved MARS replay routes."""
+"""Recompute the archived MARS replay routes. See docs/tools.md#route-and-decision-rechecks."""
 import argparse
 import json
 from dataclasses import asdict, dataclass
@@ -9,6 +9,9 @@ from PIL import Image
 
 from mars_routing._routing_records import ModelTier, SavedRoute
 from mars_routing.series_policy import DEFAULT_SERIES_POLICY, load_series_policy_record, route_series
+
+
+_CLI_DESCRIPTION = """Check explicit series configuration against the 400 saved MARS replay routes."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,7 +27,7 @@ class RouteCheck:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(__doc__)
+    parser = argparse.ArgumentParser(_CLI_DESCRIPTION)
     for name in ('replay', 'images', 'out'):
         parser.add_argument('--' + name, type=Path, required=True)
     args = parser.parse_args()

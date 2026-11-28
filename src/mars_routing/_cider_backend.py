@@ -1,4 +1,4 @@
-"""Optional COCO CIDEr-D scorer."""
+"""Optional COCO CIDEr-D scorer. See docs/metrics.md#utility-scorers."""
 
 from pycocoevalcap.cider.cider import Cider
 

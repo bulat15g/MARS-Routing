@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Print SHA-256 of the MARS tree as sorted relative-path -> file-SHA256 JSON.
+"""Hash an included source tree. See docs/tools.md#coverage-and-tree-digests."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+
+_CLI_DESCRIPTION = """Print SHA-256 of the MARS tree as sorted relative-path -> file-SHA256 JSON.
 
 Includes formal/ and all non-cache files; ignores metadata, file traversal order,
 mtime, permissions, and platform cache files. Symlinks are hashed as link text.
 Run after the final code commit. No digest is embedded into the tree itself.
 """
-import argparse
-import hashlib
-import json
-from pathlib import Path
 
 CACHE = {'__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.cache',
          '.venv', 'venv', '.git', '.DS_Store'}
@@ -32,6 +35,6 @@ def tree_digest(root):
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(__doc__)
+    parser = argparse.ArgumentParser(_CLI_DESCRIPTION)
     parser.add_argument('root', nargs='?', type=Path, default=Path(__file__).resolve().parents[1])
     print(tree_digest(parser.parse_args().root))

@@ -1,4 +1,4 @@
-"""Optional tokenizer-only loader for the local prompt template check."""
+"""Check local tokenizer serialization against saved prompts. See docs/tools.md#tokenizer-template-check."""
 
 from pathlib import Path
 

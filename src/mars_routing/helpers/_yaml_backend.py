@@ -1,4 +1,4 @@
-"""Load the optional PyYAML parser at the file boundary."""
+"""Read YAML with the isolated PyYAML parser. See docs/architecture.md#dependency-boundaries."""
 
 from os import PathLike
 from typing import Any

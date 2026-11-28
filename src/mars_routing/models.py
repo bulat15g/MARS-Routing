@@ -1,16 +1,4 @@
-"""
-MARS — model adapters (`VLLMModel` and `HuggingFaceModel`).
-
-Model loading and unified inference wrapper for the public reference snapshot.
-
-Reference defaults are bfloat16, no quantization, greedy decoding, local
-weights only, and no implicit inference-backend fallback.
-
-Reference runtime defaults:
-    Local model paths are *not* hardcoded. Set the MARS_MODELS_DIR
-    environment variable, or pass `local_path` via config / CLI.
-    Remote downloads and backend fallback require explicit configuration.
-"""
+"""Load multimodal models and run inference. See docs/execution.md#models-and-requests."""
 
 import importlib
 import os
@@ -49,7 +37,7 @@ from mars_routing.helpers.paths import (
 
 @dataclass
 class ModelConfig:
-    """Configuration for a single model."""
+    """Validate settings for one model. See docs/configuration.md#model-settings."""
     name: str
     local_path: str | os.PathLike[str]
     quantization: Optional[str] = None
@@ -61,8 +49,6 @@ class ModelConfig:
     trust_remote_code: bool = True
     tensor_parallel_size: int = 1
     gpu_memory_utilization: float = 0.95
-    # The model's own template is authoritative. Historical series prompts
-    # added system turns to InternVL3.5/Qwen3; reproducing them is opt-in.
     prompt_policy: str = "model"
 
     def __post_init__(self) -> None:
@@ -85,12 +71,8 @@ class ModelConfig:
         )
 
 
-# ---------------------------------------------------------------------------
-# vLLM-based model wrapper
-# ---------------------------------------------------------------------------
-
 class VLLMModel:
-    """Wrapper around vLLM for multimodal inference."""
+    """Run multimodal inference through vLLM or Hugging Face. See docs/execution.md#models-and-requests."""
 
     def __init__(self, config: ModelConfig):
         if isinstance(config, ModelConfig):
@@ -105,7 +87,7 @@ class VLLMModel:
         self._load_model(config)
 
     def _load_model(self, config: ModelConfig):
-        """Load the explicitly configured backend without silent fallback."""
+        """Initialize the selected backend and apply configured fallback. See docs/execution.md#models-and-requests."""
         model_path = self._resolve_model_path(config)
 
         if config.backend == "hf":
@@ -142,7 +124,7 @@ class VLLMModel:
         return resolve_model_path(config)
 
     def _load_hf(self, config: ModelConfig, model_path: str):
-        """Load the explicitly selected Hugging Face backend."""
+        """Initialize the Hugging Face backend. See docs/execution.md#models-and-requests."""
         backend = importlib.import_module("mars_routing._hf_backend")
         loaded = backend.load_model(config, model_path)
         if isinstance(loaded, _HFLoad):
@@ -164,21 +146,7 @@ class VLLMModel:
         return_logprobs: bool = False,
         seed: Optional[int] = None,
     ) -> GenerationOutput:
-        """
-        Generate a response given an image and text prompt.
-
-        Args:
-            image: PIL Image input.
-            text: Text prompt.
-            max_tokens: Maximum tokens to generate.
-            temperature: Sampling temperature (0 = greedy).
-            top_p: Nucleus sampling parameter.
-            return_logprobs: Whether to return per-token log probabilities.
-            seed: Random seed for reproducibility.
-
-        Returns:
-            GenerationOutput with text, optional logprobs, latency.
-        """
+        """Generate from a PIL image and text and return a generation record. See docs/execution.md#models-and-requests."""
         if self._backend == "vllm":
             return self._generate_vllm(
                 image, text, max_tokens, temperature, top_p,
@@ -195,7 +163,7 @@ class VLLMModel:
         self, image, text, max_tokens, temperature, top_p,
         return_logprobs, seed
     ) -> GenerationOutput:
-        """Generate using vLLM engine."""
+        """Run generation through the vLLM engine. See docs/execution.md#models-and-requests."""
         sampling_params = self._SamplingParams(
             max_tokens=max_tokens,
             temperature=temperature,
@@ -204,7 +172,6 @@ class VLLMModel:
             seed=seed,
         )
 
-        # Build multimodal prompt based on model type
         prompt = _BuiltPrompt.from_result(self._build_vllm_prompt(image, text))
 
         t0 = time.perf_counter()
@@ -242,7 +209,7 @@ class VLLMModel:
         self, image, text, max_tokens, temperature, top_p,
         return_logprobs, seed
     ) -> GenerationOutput:
-        """Generate using the explicitly configured HF backend."""
+        """Run generation through the Hugging Face backend. See docs/execution.md#models-and-requests."""
         backend = importlib.import_module("mars_routing._hf_generation_backend")
         return backend.generate(
             self, image, text, max_tokens, temperature, top_p, return_logprobs, seed,
@@ -251,14 +218,7 @@ class VLLMModel:
     def _build_vllm_prompt(
         self, image: Image.Image, text: str
     ) -> _BuiltPrompt:
-        """Render a single-image chat through the model's own tokenizer.
-
-        Image placeholders belong to the model family, not the backend.
-        Native templates decide default system turns. The explicit series
-        policy supplies the reference system turn while
-        retaining native chat serialization. No raw-prompt fallback exists.
-        The same serialization is used by the optional HF path.
-        """
+        """Render single-image chat with the native tokenizer template. See docs/execution.md#prompt-modes-and-hashes."""
         leaf = self.model_name.rsplit("/", 1)[-1].lower()
         spec = _prompt_spec(leaf)
         policy = self.config.prompt_policy
@@ -292,27 +252,16 @@ class VLLMModel:
     def get_token_logprobs(
         self, image: Image.Image, text: str, response: str
     ) -> list[float]:
-        """
-        Get per-token log probabilities for a given response.
-        Used by entropy-based defenses.
-        """
+        """Read the first logprob row from a one-token generation. See docs/execution.md#models-and-requests."""
         output = self.generate(
             image, text, max_tokens=1, return_logprobs=True
         )
-        # For proper entropy computation, we need the full logprob
-        # distribution. This is a simplified version.
         if output.logprobs:
             first = output.logprobs[0]
             return [_logprob_value(entry) for entry in first] if first else []
         return []
 
 
-# ---------------------------------------------------------------------------
-# Model registry and factory
-# ---------------------------------------------------------------------------
-
-# System turns pinned by the 05–06.09 series. They are never injected by the
-# default policy; that decision belongs to the actual tokenizer template.
 _INTERNVL_SERIES_SYSTEM = (
     "你是书生·万象，英文名是InternVL，是由上海人工智能实验室、"
     "清华大学及多家合作单位联合开发的多模态大语言模型。"
@@ -328,7 +277,7 @@ class _PromptSpec:
 
 
 def _prompt_spec(leaf: str) -> _PromptSpec:
-    """Explicit family dispatch; unrelated names containing 'qwen' fail."""
+    """Select a prompt family from the model name. See docs/execution.md#prompt-modes-and-hashes."""
     if leaf.startswith(("qwen2.5-vl-", "qwen3-vl-")):
         return _PromptSpec(
             "qwen_vl_modern", "<|vision_start|><|image_pad|><|vision_end|>",
@@ -336,8 +285,6 @@ def _prompt_spec(leaf: str) -> _PromptSpec:
         )
     if leaf.startswith(("internvl2_5-", "internvl2.5-", "internvl3_5-", "internvl3.5-")):
         return _PromptSpec("internvl_chat", "<image>\n", _INTERNVL_SERIES_SYSTEM)
-    # Retained registry entries still require an actual native chat template.
-    # Their former bare-placeholder formatting is deliberately not a fallback.
     if leaf == "qwen-vl-chat":
         return _PromptSpec("qwen_vl_legacy", "<img></img>\n")
     if leaf == "internvl-chat-v1-5":
@@ -346,9 +293,6 @@ def _prompt_spec(leaf: str) -> _PromptSpec:
         return _PromptSpec("llava_next", "<image>\n")
     raise ValueError(f"Unsupported model prompt family for {leaf!r}")
 
-# NOTE: local_path values are computed from MARS_MODELS_DIR (env var)
-# at import time. If unset, defaults to "./models/<subdir>".
-# Remote download remains disabled unless allow_download=True is explicit.
 
 MODEL_REGISTRY = {
     "internvl2.5-4b": ModelConfig(
@@ -395,19 +339,7 @@ def load_model(
     tensor_parallel_size: int = 1,
     gpu_memory_utilization: float = 0.95,
 ) -> VLLMModel:
-    """
-    Load a model by key from the registry.
-
-    Args:
-        model_key: A key in MODEL_REGISTRY (four current targets and three
-            legacy entries; legacy weights/templates are not validated here).
-        config_override: Optional dict to override model config fields.
-        tensor_parallel_size: Number of GPUs for tensor parallelism.
-        gpu_memory_utilization: Fraction of GPU memory to use.
-
-    Returns:
-        VLLMModel instance.
-    """
+    """Load a registry model with optional field overrides. See docs/execution.md#models-and-requests."""
     if model_key not in MODEL_REGISTRY:
         raise ValueError(
             f"Unknown model '{model_key}'. "
@@ -432,6 +364,6 @@ def load_model(
 def load_model_from_yaml(
     yaml_path: str | os.PathLike[str], model_key: str
 ) -> VLLMModel:
-    """Load a model using settings from a YAML config file."""
+    """Load a model using its YAML settings. See docs/configuration.md#model-settings."""
     config = build_model_config(yaml_io.read_yaml(yaml_path), model_key, ModelConfig)
     return VLLMModel(config)

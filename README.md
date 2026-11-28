@@ -254,6 +254,17 @@ and are retained for traceability. For optional archive-backed checks, supply th
 dependencies an error. The legacy comparisons use `MARS_BEFORE_SRC` and
 `MARS_COMPAT_INPUTS`; see [PROVENANCE.md](PROVENANCE.md).
 
+## Continuous integration
+
+GitHub Actions runs the CPU test suite on Ubuntu with Python 3.10 and 3.12.
+The suite uses synthetic fixtures and stubbed inference to check routing,
+calibration, execution traces and other contracts. Each job prints the checkout's
+tree digest before installation.
+
+The series executor, legacy comparisons, aggregation parity and archive loader
+checks skip because their external inputs are absent. Model inference and the
+recorded model-trace audits run separately with their own inputs.
+
 ## Runtime and evidence limits
 
 Inputs are uint8 grayscale/RGB/RGBA arrays or L/RGB/RGBA PIL images with sides

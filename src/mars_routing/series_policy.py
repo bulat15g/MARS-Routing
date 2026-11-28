@@ -11,7 +11,7 @@ import hashlib
 import json
 from collections.abc import Mapping
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -36,10 +36,24 @@ if not DEFAULT_SERIES_POLICY.is_file() and _PACKAGE_DIR.parent.name == "src":
 class SeriesPolicy:
     """Validated series routing data with a snapshot of its archival wire form."""
 
-    policy_sha256: str
-    thresholds: RoutingThresholds
-    routing_table: RoutingTable
-    _wire: Mapping[str, Any] = field(repr=False, compare=False)
+    document: InitVar[Any]
+    policy_sha256: str = field(init=False)
+    thresholds: RoutingThresholds = field(init=False)
+    routing_table: RoutingTable = field(init=False)
+    _wire: Mapping[str, Any] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self, document: Any) -> None:
+        try:
+            snapshot = deepcopy(document)
+        except (TypeError, ValueError) as exc:
+            raise InvalidConfigError("invalid series JSON") from exc
+        wire = validate_series_policy(snapshot)
+        thresholds = RoutingThresholds(**wire["thresholds"])
+        thresholds.validate()
+        object.__setattr__(self, "policy_sha256", wire["policy_sha256"])
+        object.__setattr__(self, "thresholds", thresholds)
+        object.__setattr__(self, "routing_table", RoutingTable.from_wire(wire["routing_table"]))
+        object.__setattr__(self, "_wire", MappingProxyType(wire))
 
     def to_wire(self) -> dict[str, Any]:
         return deepcopy(dict(self._wire))
@@ -68,31 +82,27 @@ def validate_series_policy(policy: Any) -> dict[str, Any]:
     return policy
 
 
-def load_series_policy(path: str | Path) -> dict[str, Any]:
-    """Load the mutable wire document for callers inspecting or editing JSON."""
+def _read_series_document(path: str | Path) -> Any:
     try:
         with Path(path).open(encoding="utf-8") as stream:
-            return validate_series_policy(json.load(stream))
+            return json.load(stream)
     except (OSError, json.JSONDecodeError) as exc:
         raise InvalidConfigError("cannot load series configuration") from exc
 
 
-def _series_snapshot(policy: dict[str, Any]) -> SeriesPolicy:
-    wire = deepcopy(policy)
-    return SeriesPolicy(policy["policy_sha256"], RoutingThresholds(**wire["thresholds"]),
-                        RoutingTable.from_wire(wire["routing_table"]), MappingProxyType(wire))
+def load_series_policy(path: str | Path) -> dict[str, Any]:
+    """Load the mutable wire document for callers inspecting or editing JSON."""
+    return validate_series_policy(_read_series_document(path))
 
 
 def parse_series_policy(policy: Any) -> SeriesPolicy:
     """Validate and compile a wire policy for repeated routing."""
-    return _series_snapshot(validate_series_policy(policy))
+    return SeriesPolicy(policy)
 
 
 def load_series_policy_record(path: str | Path) -> SeriesPolicy:
     """Load and compile once for use with route_series and run_series."""
-    record = _series_snapshot(load_series_policy(path))
-    record.thresholds.validate()
-    return record
+    return parse_series_policy(_read_series_document(path))
 
 
 def route_series(image, model_tier, policy: SeriesPolicy | dict[str, Any] | None = None, *,

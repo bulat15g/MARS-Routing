@@ -62,6 +62,12 @@ class TreeClassifier:
     classes: tuple[str, ...]
     nodes: tuple[TreeLeaf | TreeSplit, ...]
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "available_features", tuple(self.available_features))
+        object.__setattr__(self, "selected_features", tuple(self.selected_features))
+        object.__setattr__(self, "classes", tuple(self.classes))
+        object.__setattr__(self, "nodes", tuple(self.nodes))
+
     def to_wire(self) -> dict[str, Any]:
         return {
             "kind": "decision_tree",
@@ -92,6 +98,9 @@ class TreeSearch:
     score: str
     selected_depth: int
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "depths", tuple(self.depths))
+
     def to_wire(self) -> dict[str, Any]:
         return {**asdict(self), "depths": list(self.depths)}
 
@@ -105,6 +114,9 @@ class TreePolicy:
     fit_provenance: FitProvenance
     search: TreeSearch
     sha256: str
+
+    def __post_init__(self) -> None:
+        validate_policy(self.to_wire())
 
     def to_wire(self) -> dict[str, Any]:
         return {"payload": _tree_payload(self.classifier, self.routing_table,

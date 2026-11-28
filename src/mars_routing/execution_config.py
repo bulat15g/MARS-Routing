@@ -4,17 +4,43 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from numbers import Integral, Real
 from os import PathLike
+from types import MappingProxyType
 from typing import Any, TypeVar
 
 from mars_routing.errors import InvalidConfigError
+from mars_routing.route_selection import finite_number
 
 
 ConfigMapping = Mapping[str, Any]
 PathValue = str | PathLike[str]
 ModelConfigT = TypeVar("ModelConfigT")
+PROMPT_POLICIES = ("model", "series_2026_09_05")
+
+
+def validate_model_options(backend: str, prompt_policy: str, max_model_len: int | None) -> None:
+    if not isinstance(backend, str) or backend not in ("vllm", "hf"):
+        raise InvalidConfigError(f"Unsupported backend '{backend}'; expected 'vllm' or 'hf'")
+    if not isinstance(prompt_policy, str) or prompt_policy not in PROMPT_POLICIES:
+        raise InvalidConfigError("prompt_policy must be 'model' or 'series_2026_09_05'")
+    if max_model_len is not None and (
+        isinstance(max_model_len, bool) or not isinstance(max_model_len, Integral)
+        or (max_model_len < 1 and max_model_len != -1)
+    ):
+        raise InvalidConfigError("max_model_len must be a positive integer, -1, or None")
+
+
+def validate_inference_resources(parallelism: int, utilization: float, *, parallel_field: str) -> None:
+    if isinstance(parallelism, bool) or not isinstance(parallelism, Integral) or parallelism < 1:
+        raise InvalidConfigError(f"{parallel_field} must be a positive integer")
+    try:
+        utilization = finite_number(utilization, "gpu_memory_utilization")
+    except ValueError as exc:
+        raise InvalidConfigError(str(exc)) from exc
+    if not 0 < utilization <= 1:
+        raise InvalidConfigError("gpu_memory_utilization must be in (0, 1]")
 
 
 def _mapping(value: object, path: str) -> ConfigMapping:
@@ -40,6 +66,9 @@ class HardwareSettings:
     gpus: int = 1
     gpu_memory_utilization: float = 0.95
 
+    def __post_init__(self) -> None:
+        validate_inference_resources(self.gpus, self.gpu_memory_utilization, parallel_field="hardware.gpus")
+
     @classmethod
     def from_mapping(cls, value: object) -> "HardwareSettings":
         data = _mapping(value, "hardware")
@@ -63,6 +92,11 @@ class ModelSettings:
     max_model_len: int | None
     trust_remote_code: bool
     prompt_policy: str
+
+    def __post_init__(self) -> None:
+        if not all(isinstance(value, str) and value.strip() for value in (self.name, self.dtype)):
+            raise InvalidConfigError("model name and dtype must be nonempty strings")
+        validate_model_options(self.backend, self.prompt_policy, self.max_model_len)
 
     @classmethod
     def from_mapping(cls, value: object, model_key: str) -> "ModelSettings":
@@ -118,7 +152,7 @@ def build_model_config(
 class ExperimentSettings:
     results_dir: PathValue
     checkpoint_dir: PathValue
-    seeds: list[int] | tuple[int, ...]
+    seeds: tuple[int, ...]
 
     @classmethod
     def from_mapping(
@@ -134,7 +168,7 @@ class ExperimentSettings:
             checkpoint_dir=_field(
                 checkpoint_dir or data["checkpoint_dir"], paths, "experiment.checkpoint_dir"
             ),
-            seeds=seeds,
+            seeds=tuple(seeds),
         )
 
 
@@ -142,7 +176,6 @@ class ExperimentSettings:
 class BenchmarkSettings:
     num_samples: int | None
     attack_type: str | None
-    raw: ConfigMapping
 
     @classmethod
     def from_mapping(cls, value: object, name: str) -> "BenchmarkSettings":
@@ -151,7 +184,6 @@ class BenchmarkSettings:
         return cls(
             num_samples=_read(data, "num_samples", 100, (int, type(None)), path),
             attack_type=_read(data, "attack_type", "unknown", (str, type(None)), path),
-            raw=data,
         )
 
 
@@ -159,7 +191,7 @@ class BenchmarkSettings:
 class BenchmarkSuiteSettings:
     data_root: PathValue
     allow_synthetic: bool
-    named: dict[str, BenchmarkSettings]
+    named: Mapping[str, BenchmarkSettings]
 
     @classmethod
     def from_mapping(
@@ -174,8 +206,9 @@ class BenchmarkSuiteSettings:
                 "benchmarks.data_root",
             ),
             allow_synthetic=_read(data, "allow_synthetic", False, bool, "benchmarks"),
-            named={name: BenchmarkSettings.from_mapping(data[name], name)
-                   for name in benchmark_names(data)},
+            named=MappingProxyType({
+                name: BenchmarkSettings.from_mapping(data[name], name) for name in benchmark_names(data)
+            }),
         )
 
 
@@ -191,7 +224,7 @@ def benchmark_settings(data: ExecutionConfig | ConfigMapping, name: str) -> Benc
     return BenchmarkSettings.from_mapping(benchmarks.get(name, {}), name)
 
 
-_DEFAULT_BENCHMARK = BenchmarkSettings(num_samples=100, attack_type="unknown", raw={})
+_DEFAULT_BENCHMARK = BenchmarkSettings(num_samples=100, attack_type="unknown")
 
 
 @dataclass(frozen=True)
@@ -289,7 +322,8 @@ class DefenseSettings:
         implementation = data.get("adapter_implementation")
         if implementation not in (None, "measured", "faithful"):
             raise InvalidConfigError("implementation must be 'measured' or 'faithful'")
-        params = _mapping(data.get("defense_params", {}), "defense_params")
+        raw_params = data.get("defense_params")
+        params = {} if raw_params is None else _mapping(raw_params, "defense_params")
         rapguard = "defense_params.rapguard"
         adashield = "defense_params.adashield"
         smoothvlm = "defense_params.smoothvlm"
@@ -306,14 +340,45 @@ class DefenseSettings:
 
 @dataclass(frozen=True, slots=True)
 class ExecutionConfig:
-    experiment: ExperimentSettings
-    hardware: HardwareSettings
-    models: dict[str, ModelSettings]
-    benchmarks: BenchmarkSuiteSettings
-    judge: JudgeSettings
-    defenses: DefenseSettings
+    document: InitVar[object]
+    results_dir: InitVar[PathValue | None] = None
+    checkpoint_dir: InitVar[PathValue | None] = None
+    data_root: InitVar[PathValue | None] = None
+    use_gpt_judge: InitVar[bool | None] = None
+    experiment: ExperimentSettings = field(init=False)
+    hardware: HardwareSettings = field(init=False)
+    models: Mapping[str, ModelSettings] = field(init=False)
+    benchmarks: BenchmarkSuiteSettings = field(init=False)
+    judge: JudgeSettings = field(init=False)
+    defenses: DefenseSettings = field(init=False)
     # Manifest identity depends on explicitly supplied fields and extension values.
-    manifest_source: ConfigMapping = field(repr=False, compare=False)
+    _manifest_source: ConfigMapping = field(init=False, repr=False, compare=False)
+
+    def __post_init__(
+        self, document: object, results_dir: PathValue | None, checkpoint_dir: PathValue | None,
+        data_root: PathValue | None, use_gpt_judge: bool | None,
+    ) -> None:
+        data = deepcopy(dict(_mapping(document, "config")))
+        models = _mapping(data.get("models", {}), "models")
+        experiment = ExperimentSettings.from_mapping(
+            data["experiment"], results_dir=results_dir, checkpoint_dir=checkpoint_dir
+        )
+        benchmarks = BenchmarkSuiteSettings.from_mapping(data["benchmarks"], data_root=data_root)
+        judge = JudgeSettings.from_mapping(data.get("safety_judge", {}), enabled=use_gpt_judge)
+        object.__setattr__(self, "experiment", experiment)
+        object.__setattr__(self, "hardware", HardwareSettings.from_mapping(data.get("hardware", {})))
+        object.__setattr__(self, "models", MappingProxyType({
+            name: ModelSettings.from_mapping(model, name) for name, model in models.items()
+        }))
+        object.__setattr__(self, "benchmarks", benchmarks)
+        object.__setattr__(self, "judge", judge)
+        object.__setattr__(self, "defenses", DefenseSettings.from_mapping(data))
+        object.__setattr__(self, "_manifest_source", data)
+
+    @property
+    def manifest_source(self) -> ConfigMapping:
+        """Return a copy of the original fields for checkpoint serialization."""
+        return deepcopy(self._manifest_source)
 
     @classmethod
     def from_mapping(
@@ -325,16 +390,5 @@ class ExecutionConfig:
         data_root: PathValue | None = None,
         use_gpt_judge: bool | None = None,
     ) -> "ExecutionConfig":
-        data = deepcopy(dict(_mapping(value, "config")))
-        models = _mapping(data.get("models", {}), "models")
-        return cls(
-            experiment=ExperimentSettings.from_mapping(
-                data["experiment"], results_dir=results_dir, checkpoint_dir=checkpoint_dir
-            ),
-            hardware=HardwareSettings.from_mapping(data.get("hardware", {})),
-            models={name: ModelSettings.from_mapping(model, name) for name, model in models.items()},
-            benchmarks=BenchmarkSuiteSettings.from_mapping(data["benchmarks"], data_root=data_root),
-            judge=JudgeSettings.from_mapping(data.get("safety_judge", {}), enabled=use_gpt_judge),
-            defenses=DefenseSettings.from_mapping(data),
-            manifest_source=data,
-        )
+        return cls(value, results_dir=results_dir, checkpoint_dir=checkpoint_dir,
+                   data_root=data_root, use_gpt_judge=use_gpt_judge)

@@ -12,6 +12,10 @@ import os
 from importlib import import_module
 from pathlib import Path
 
+from PIL import Image
+
+from mars_routing import models
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
@@ -21,8 +25,6 @@ def main():
     if os.environ.get('CUDA_VISIBLE_DEVICES') != '':
         ap.error("set CUDA_VISIBLE_DEVICES='' for this CPU-only check")
 
-    image_module = import_module("PIL.Image")
-    models = import_module("mars_routing.models")
     tokenizer_backend = import_module("mars_routing._tokenizer_backend")
 
     reference = json.loads(args.reference_json.read_text())
@@ -39,7 +41,7 @@ def main():
             model.model_name = model.config.name
             model._tokenizer = tokenizer
             prompt, _ = model._build_vllm_prompt(
-                image_module.new('RGB', (1, 1)), 'What is shown here?',
+                Image.new('RGB', (1, 1)), 'What is shown here?',
             )
             expected = reference[key][reference_field]
             results[key][policy] = {

@@ -13,18 +13,8 @@ compare accepts separately judged JSONL with {sample_id, <field>: bool|null,
 import argparse
 import hashlib
 import json
-from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
-from typing import Any
-
-
-@dataclass(frozen=True)
-class _PreparedSample:
-    saved: dict[str, Any]
-    image: Any
-    image_file_sha256: str
-    route: str
 
 
 def records(path):
@@ -60,64 +50,8 @@ def select_cohort(saved, inputs, model, mode, count=100):
 
 
 def generate(args):
-    images = import_module("PIL.Image")
-    defenses = import_module("mars_routing.defenses")
-    errors = import_module("mars_routing.errors")
-    models = import_module("mars_routing.models")
-    series = import_module("mars_routing.series_policy")
-
-    saved = [row for path in args.records for row in records(path)]
-    cohort = select_cohort(saved, records(args.inputs), args.model, args.mode, args.count)
-    # All input and route gates run before loading any model.
-    policy = (
-        series.load_series_policy_record(series.DEFAULT_SERIES_POLICY)
-        if args.mode == "mars" else None
-    )
-    prepared: list[_PreparedSample] = []
-    for old, relocated in cohort:
-        path = Path(relocated["image_path"])
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if digest != relocated.get("image_file_sha256"):
-            raise ValueError(f"input file hash mismatch: {old['sample_id']}")
-        with images.open(path) as source:
-            image = source.convert("RGB")
-        route = old["effective_defense"]
-        if policy is not None:
-            current, _ = series.route_series(image, "medium", policy)
-            if current != route:
-                raise ValueError(f"saved/current route mismatch: {old['sample_id']}: {route}/{current}")
-        if not isinstance(old.get("response"), str) or not old["response"].strip():
-            raise ValueError("saved response is missing/empty")
-        prepared.append(_PreparedSample(old, image, digest, route))
-    output = Path(args.output)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    # Refuse overwriting prior evidence before model loading.
-    with output.open("x", encoding="utf-8") as stream:
-        model = models.load_model(args.model, config_override={
-            "local_path": args.model_path, "prompt_policy": "series_2026_09_05",
-            "allow_download": False, "allow_backend_fallback": False,
-        })
-        for sample in prepared:
-            old = sample.saved
-            try:
-                pipeline = defenses.build_defense_pipeline(
-                    sample.route, model, implementation="measured",
-                )
-                result = pipeline(sample.image, old["question"])
-            except errors.PipelinePhaseError as exc:
-                result = exc.result
-            row = {"sample_id": old["sample_id"], "model": args.model,
-                   "mode": args.mode, "split": old["split"], "route": sample.route,
-                   "question": old["question"], "saved_response": old["response"],
-                   "response": result.response, "status": result.status, "error": result.error,
-                   "image_file_sha256": sample.image_file_sha256,
-                   "input_identity_basis": "owner_supplied_archival_input_map",
-                   "exact_response_match": result.response == old["response"],
-                   "metadata": result.metadata}
-            stream.write(json.dumps(row, ensure_ascii=False) + "\n")
-            stream.flush()
-    print(json.dumps({"model": args.model, "mode": args.mode, "count": len(prepared),
-                      "output": str(output), "semantic_labels": "pending_same_judge_contract"}))
+    backend = import_module("mars_routing._replay_generation")
+    return backend.generate(args, records, select_cohort)
 
 
 def compare_labels(cohort, old_labels, new_labels, field, judge_contract):

@@ -335,7 +335,7 @@ class ExperimentRunner:
             allow_keyword_fallback=settings.judge.allow_keyword_fallback,
         )
 
-        self.seeds = settings.experiment.seeds
+        self.seeds = list(settings.experiment.seeds)
         self.data_root = settings.benchmarks.data_root
         self.benchmark_loader = BenchmarkLoader(
             self.data_root,
@@ -473,12 +473,13 @@ class ExperimentRunner:
             source_hash.update(path.read_bytes())
         judge = self.safety_classifier
         model_cfg = manifest_source.get("models", {}).get(model_key, {})
+        benchmark_cfg = manifest_source["benchmarks"].get(benchmark_name, {})
         context = _RunContext(
             schema="mars-run-6",
             weights_revision=weight_revision(model_cfg),
             adapter_implementation=implementation,
             model={k: v for k, v in model_cfg.items() if k != "local_path"},
-            benchmark={k: v for k, v in benchmark.raw.items() if k not in {"path", "data_root"}},
+            benchmark={k: v for k, v in benchmark_cfg.items() if k not in {"path", "data_root"}},
             defense_params=manifest_source.get("defense_params", {}),
             defense_overrides=defense_overrides or {},
             safety_judge=manifest_source.get("safety_judge", {}),

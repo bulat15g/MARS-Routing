@@ -18,7 +18,6 @@ import json
 import os
 import time
 from dataclasses import dataclass, field, replace
-from numbers import Integral
 from pathlib import Path
 from typing import Optional
 
@@ -27,10 +26,9 @@ from PIL import Image
 
 from mars_routing import yaml_io
 from mars_routing.errors import InvalidConfigError
-from mars_routing.execution_config import build_model_config
-from mars_routing.route_selection import finite_number
-
-_PROMPT_POLICIES = ("model", "series_2026_09_05")
+from mars_routing.execution_config import (
+    PROMPT_POLICIES, build_model_config, validate_inference_resources, validate_model_options,
+)
 
 # ---------------------------------------------------------------------------
 # Path resolution helper
@@ -99,32 +97,13 @@ class ModelConfig:
             raise InvalidConfigError("quantization must be a string or None")
         if not isinstance(self.dtype, str) or not self.dtype.strip():
             raise InvalidConfigError("dtype must be a nonempty string")
-        if not isinstance(self.backend, str) or self.backend not in ("vllm", "hf"):
-            raise InvalidConfigError(
-                f"Unsupported backend '{self.backend}'; expected 'vllm' or 'hf'"
-            )
         for name in ("allow_backend_fallback", "allow_download", "trust_remote_code"):
             if not isinstance(getattr(self, name), bool):
                 raise InvalidConfigError(f"{name} must be a boolean")
-        if self.max_model_len is not None and (
-            isinstance(self.max_model_len, bool) or not isinstance(self.max_model_len, Integral)
-            or (self.max_model_len < 1 and self.max_model_len != -1)
-        ):
-            raise InvalidConfigError("max_model_len must be a positive integer, -1, or None")
-        if (isinstance(self.tensor_parallel_size, bool)
-                or not isinstance(self.tensor_parallel_size, Integral)
-                or self.tensor_parallel_size < 1):
-            raise InvalidConfigError("tensor_parallel_size must be a positive integer")
-        try:
-            utilization = finite_number(self.gpu_memory_utilization, "gpu_memory_utilization")
-        except ValueError as exc:
-            raise InvalidConfigError(str(exc)) from exc
-        if not 0 < utilization <= 1:
-            raise InvalidConfigError("gpu_memory_utilization must be in (0, 1]")
-        if not isinstance(self.prompt_policy, str) or self.prompt_policy not in _PROMPT_POLICIES:
-            raise InvalidConfigError(
-                "prompt_policy must be 'model' or 'series_2026_09_05'"
-            )
+        validate_model_options(self.backend, self.prompt_policy, self.max_model_len)
+        validate_inference_resources(
+            self.tensor_parallel_size, self.gpu_memory_utilization, parallel_field="tensor_parallel_size"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -304,7 +283,7 @@ class VLLMModel:
         leaf = self.model_name.rsplit("/", 1)[-1].lower()
         spec = _prompt_spec(leaf)
         policy = self.config.prompt_policy
-        if not isinstance(policy, str) or policy not in _PROMPT_POLICIES:
+        if not isinstance(policy, str) or policy not in PROMPT_POLICIES:
             raise ValueError(f"Unsupported prompt_policy: {policy!r}")
         messages = []
         if policy == "series_2026_09_05":

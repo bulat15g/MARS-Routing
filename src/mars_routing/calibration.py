@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from mars_routing._routing_records import AttackType, FeatureParams, ModelTier, RoutingTable
+from mars_routing._routing_records import AttackType, FeatureParams, FitScore, ModelTier, RoutingCell, RoutingTable
 from mars_routing.configured_routing import (
     FEATURES, PARAMS, FitProvenance, PolicyError, TreeClassifier, TreeLeaf,
     TreePolicy, TreeSearch, TreeSplit, build_tree_policy, canonical_bytes,
@@ -26,15 +26,16 @@ from mars_routing.configured_routing import (
 )
 from mars_routing.helpers.hashing import is_sha256_hex as _valid_hash, sha256_hex
 from mars_routing.helpers.json_io import open_jsonl, read_json
+from mars_routing.helpers.records import PositionalRecord
 from mars_routing.helpers.validation import has_exact_keys, is_int_or_float
 from mars_routing.policy_tables import estimate_confusion, estimate_regret_matrix, regret_score
 from mars_routing.route_selection import ROUTE_ORDER
 
 CONFIG_SCHEMA = "mars-fit-config-1"
 EXPORT_SCHEMA = "mars-fit-export-1"
-CLASS_LABELS = ("typography", "patch", "clean")
-ATTACK_LABELS = ("typography", "patch")
-FIT_SCORES = ("macro_f1_minus_attack_to_clean", "negative_expected_regret")
+ATTACK_LABELS = (AttackType.TYPOGRAPHY.value, AttackType.PATCH.value)
+CLASS_LABELS = (*ATTACK_LABELS, AttackType.CLEAN.value)
+FIT_SCORES = tuple(score.value for score in FitScore)
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +101,12 @@ class FitManifest:
                 "fit_rows_sha256": self.fit_rows_sha256, "feature_params": self.feature_params.to_wire()}
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class FitExportWire(PositionalRecord):
+    rows: list[dict[str, Any]]
+    manifest: dict[str, Any]
+
+
 @dataclass(frozen=True, slots=True)
 class FitExport:
     """The fit rows and their verified export manifest."""
@@ -107,8 +114,8 @@ class FitExport:
     rows: tuple[FitRow, ...]
     manifest: FitManifest
 
-    def to_wire(self) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-        return [row.to_wire() for row in self.rows], self.manifest.to_wire()
+    def to_wire(self) -> FitExportWire:
+        return FitExportWire([row.to_wire() for row in self.rows], self.manifest.to_wire())
 
 
 def validate_config(config: Any) -> dict[str, Any]:
@@ -130,7 +137,7 @@ def validate_config(config: Any) -> dict[str, Any]:
         "depths": [1, 2, 3], "n_folds": 3, "seed": 20260926,
         "attack_to_clean_penalty": 1.0, "criterion": "gini",
         "min_samples_leaf": 1, "class_labels": list(CLASS_LABELS),
-        "attack_labels": list(ATTACK_LABELS), "clean_label": "clean",
+        "attack_labels": list(ATTACK_LABELS), "clean_label": AttackType.CLEAN.value,
     }
     if (any(config[key] != value for key, value in fixed.items())
             or any(type(config[key]) is not int for key in ("n_folds", "seed", "min_samples_leaf"))
@@ -208,14 +215,14 @@ def validate_fit_export_objects(rows: Any, manifest: Any) -> None:
         raise PolicyError("fit export rows must be ordered by sample_id")
 
 
-def load_fit_export(rows_path: str | Path, manifest_path: str | Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def load_fit_export(rows_path: str | Path, manifest_path: str | Path) -> FitExportWire:
     """Accept only the physically exported tuning file and its manifest."""
     manifest = read_json(manifest_path, encoding="utf-8")
     with open_jsonl(rows_path, encoding="utf-8",
                     blank_error=PolicyError("empty line in fit export")) as entries:
         rows = list(entries)
     validate_fit_export_objects(rows, manifest)
-    return rows, manifest
+    return FitExportWire(rows, manifest)
 
 
 def _fit_export_snapshot(rows: list[dict[str, Any]], manifest: dict[str, Any]) -> FitExport:
@@ -239,7 +246,16 @@ def parse_fit_export(rows: Any, manifest: Any) -> FitExport:
 
 
 def load_fit_export_record(rows_path: str | Path, manifest_path: str | Path) -> FitExport:
-    return _fit_export_snapshot(*load_fit_export(rows_path, manifest_path))
+    wire = load_fit_export(rows_path, manifest_path)
+    if not isinstance(wire, FitExportWire):
+        wire = FitExportWire(*wire)
+    return _fit_export_snapshot(wire.rows, wire.manifest)
+
+
+@dataclass(frozen=True, slots=True)
+class _FitIdentityKey:
+    namespace: str
+    digest: str
 
 
 def component_groups(rows: Sequence[FitRow | Mapping[str, Any]]) -> list[str]:
@@ -260,10 +276,10 @@ def component_groups(rows: Sequence[FitRow | Mapping[str, Any]]) -> list[str]:
         if a != b:
             parent[max(a, b)] = min(a, b)
 
-    owner: dict[tuple[str, str], int] = {}
+    owner: dict[_FitIdentityKey, int] = {}
     for index, row in enumerate(identities):
         for name in ("text_sha256", "source_image_sha256", "feature_image_sha256"):
-            key = (name, getattr(row, name))
+            key = _FitIdentityKey(name, getattr(row, name))
             if key in owner:
                 union(index, owner[key])
             else:
@@ -271,7 +287,7 @@ def component_groups(rows: Sequence[FitRow | Mapping[str, Any]]) -> list[str]:
         # The same bytes can appear as a source hash in one row and a feature
         # hash in another. Join across those two image hash columns as well.
         for name in ("source_image_sha256", "feature_image_sha256"):
-            key = ("any_image_sha256", getattr(row, name))
+            key = _FitIdentityKey("any_image_sha256", getattr(row, name))
             if key in owner:
                 union(index, owner[key])
             else:
@@ -290,15 +306,23 @@ def _load_sklearn() -> ModuleType:
         raise RuntimeError("offline calibration requires scikit-learn") from exc
 
 
-def _folds(labels: np.ndarray, groups: list[str], seed: int):
+@dataclass(frozen=True, slots=True, eq=False)
+class _FitSplit:
+    train_indices: np.ndarray
+    held_out_indices: np.ndarray
+
+
+def _folds(labels: np.ndarray, groups: list[str], seed: int) -> list[_FitSplit]:
     splitter = _load_sklearn().StratifiedGroupKFold(n_splits=3, shuffle=True, random_state=seed)
-    folds = list(splitter.split(np.zeros((len(labels), 1)), labels, groups))
-    for train, held_out in folds:
-        if set(groups[index] for index in train) & set(groups[index] for index in held_out):
+    folds = [_FitSplit(train, held_out)
+             for train, held_out in splitter.split(np.zeros((len(labels), 1)), labels, groups)]
+    for fold in folds:
+        if ({groups[index] for index in fold.train_indices}
+                & {groups[index] for index in fold.held_out_indices}):
             raise PolicyError("text/image component crosses an internal fold")
-        if set(labels[train]) != set(CLASS_LABELS):
+        if set(labels[fold.train_indices]) != set(CLASS_LABELS):
             raise PolicyError("training fold lacks a required class")
-        if not any(label in ATTACK_LABELS for label in labels[held_out]):
+        if not any(label in ATTACK_LABELS for label in labels[fold.held_out_indices]):
             raise PolicyError("held-out fold lacks attack-labelled inputs")
     return folds
 
@@ -390,16 +414,23 @@ class FitResult:
         return log
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class LegacyFitResult(PositionalRecord):
+    policy: dict[str, Any]
+    candidate_log: dict[str, Any]
+    tree: Any
+
+
 def fit_policy(
     rows: list[dict[str, Any]],
     manifest: dict[str, Any],
     config: dict[str, Any],
     *,
     routing_table: dict[str, str] | None = None,
-    score: str = "macro_f1_minus_attack_to_clean",
+    score: str = FitScore.MACRO_F1_MINUS_ATTACK_TO_CLEAN.value,
     outcomes: dict[str, dict[str, float]] | None = None,
-    model_tier: str = "medium",
-) -> tuple[dict[str, Any], dict[str, Any], Any]:
+    model_tier: str = ModelTier.MEDIUM.value,
+) -> LegacyFitResult:
     """Return a saved classifier, supplied/default table, candidate log and tree.
 
     The optional negative_expected_regret score is -<C_hat,K_hat> from the
@@ -415,7 +446,7 @@ def fit_policy(
         parse_fit_export(rows, manifest), fit_config,
         routing_table=routing_table, score=score, outcomes=outcomes, model_tier=model_tier,
     )
-    return result.policy.to_wire(), result.candidate_log(), result.tree
+    return LegacyFitResult(result.policy.to_wire(), result.candidate_log(), result.tree)
 
 
 def fit_policy_records(
@@ -423,9 +454,9 @@ def fit_policy_records(
     config: FitConfig,
     *,
     routing_table: dict[str, str] | RoutingTable | None = None,
-    score: str = "macro_f1_minus_attack_to_clean",
+    score: str = FitScore.MACRO_F1_MINUS_ATTACK_TO_CLEAN.value,
     outcomes: dict[str, dict[str, float]] | None = None,
-    model_tier: str = "medium",
+    model_tier: str = ModelTier.MEDIUM.value,
 ) -> FitResult:
     """Fit from validated snapshots and return the typed policy and search results."""
     rows, manifest = export.rows, export.manifest
@@ -442,12 +473,13 @@ def fit_policy_records(
         table = RoutingTable.from_wire(wire_table)
     if score not in FIT_SCORES:
         raise PolicyError("unsupported fit score")
-    if model_tier not in ("strong", "medium", "weak"):
+    if not any(tier.value == model_tier for tier in ModelTier):
         raise PolicyError("unsupported model profile")
     tier = ModelTier(model_tier)
-    decision_table = {label: table.cells[AttackType(label), tier] for label in config.class_labels}
+    decision_table = {label: table.route_for(RoutingCell(AttackType(label), tier))
+                      for label in config.class_labels}
     paired = None
-    if score == "negative_expected_regret":
+    if score == FitScore.NEGATIVE_EXPECTED_REGRET.value:
         if not isinstance(outcomes, dict) or set(outcomes) != {row.sample_id for row in rows}:
             raise PolicyError("outcomes must cover exactly the fit sample IDs")
         paired = [outcomes[row.sample_id] for row in rows]
@@ -471,7 +503,8 @@ def fit_policy_records(
             matrix = _feature_matrix(rows, selected)
             for depth in config.depths:
                 fold_scores: list[FoldScore] = []
-                for train, held_out in folds:
+                for fold in folds:
+                    train, held_out = fold.train_indices, fold.held_out_indices
                     tree = backend.DecisionTreeClassifier(
                         criterion=config.criterion, max_depth=depth, min_samples_leaf=config.min_samples_leaf,
                         random_state=config.seed,
@@ -530,9 +563,11 @@ def fit_policy_records(
         search=TreeSearch(config.seed, config.n_folds, config.depths, config.criterion,
                           config.min_samples_leaf, config.attack_to_clean_penalty, score, chosen.depth),
     )
-    fold_groups = tuple(_FoldGroups(tuple(sorted({groups[i] for i in train})),
-                                    tuple(sorted({groups[i] for i in held_out})))
-                        for train, held_out in folds)
+    fold_groups = tuple(
+        _FoldGroups(tuple(sorted({groups[i] for i in fold.train_indices})),
+                    tuple(sorted({groups[i] for i in fold.held_out_indices})))
+        for fold in folds
+    )
     regret = _RegretContext(model_tier, rows_digest(outcomes)) if paired is not None else None
     return FitResult(policy, chosen, tuple(candidates), fold_groups, backend.SKLEARN_VERSION, final_tree, regret)
 

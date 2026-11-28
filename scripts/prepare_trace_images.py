@@ -22,7 +22,7 @@ def main():
                    help='additional allowed root for image paths in the input maps')
     a=p.parse_args()
     data_root = a.data_root.resolve()
-    allowed_roots = (data_root, *(path.resolve() for path in a.image_root))
+    allowed_roots = [data_root, *(path.resolve() for path in a.image_root)]
     a.out.mkdir(parents=True,exist_ok=True); images=a.out/'images'; images.mkdir(exist_ok=True)
     result={}
     def stage(cohort, model, sid, source, expected_file=None):

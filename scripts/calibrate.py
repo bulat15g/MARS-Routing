@@ -7,7 +7,9 @@ import json
 from pathlib import Path
 
 
-from mars_routing.calibration import fit_policy_records, load_fit_config, load_fit_export_record
+from mars_routing.calibration import (
+    FIT_SCORES, FitScore, ModelTier, fit_policy_records, load_fit_config, load_fit_export_record,
+)
 
 
 def main() -> None:
@@ -17,11 +19,10 @@ def main() -> None:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--routing-table", type=Path, help="Complete JSON route table; design default if omitted")
-    parser.add_argument("--score", choices=("macro_f1_minus_attack_to_clean", "negative_expected_regret"),
-                        default="macro_f1_minus_attack_to_clean")
+    parser.add_argument("--score", choices=FIT_SCORES, default=FitScore.MACRO_F1_MINUS_ATTACK_TO_CLEAN.value)
     parser.add_argument("--outcomes", type=Path,
                         help="JSON sample_id -> route -> utility on fit rows only")
-    parser.add_argument("--model-tier", choices=("strong", "medium", "weak"), default="medium")
+    parser.add_argument("--model-tier", choices=[tier.value for tier in ModelTier], default=ModelTier.MEDIUM.value)
     args = parser.parse_args()
     export = load_fit_export_record(args.fit_rows, args.fit_manifest)
     config = load_fit_config(args.config)
@@ -39,7 +40,8 @@ def main() -> None:
     )
     policy = result.policy
     args.out_dir.mkdir(parents=True, exist_ok=False)
-    for name, value in (("policy.json", policy.to_wire()), ("candidate-log.json", result.candidate_log())):
+    documents = {"policy.json": policy.to_wire(), "candidate-log.json": result.candidate_log()}
+    for name, value in documents.items():
         (args.out_dir / name).write_text(
             json.dumps(value, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
             encoding="utf-8",

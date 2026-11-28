@@ -16,17 +16,20 @@ import numpy as np
 from PIL import Image
 
 from mars_routing import routing
-from mars_routing._routing_records import FeatureParams, RoutingTable, RoutingThresholds
+from mars_routing._routing_records import (
+    AttackClassification, AttackType, FeatureParams, FitScore, ModelTier,
+    RoutingCell, RoutingTable, RoutingThresholds, SavedRoute,
+)
 from mars_routing.defenses import build_defense_pipeline
 from mars_routing.errors import InvalidConfigError, InvalidProfileError, PipelinePhaseError
 from mars_routing.helpers.hashing import sha256_hex
 from mars_routing.helpers.json_io import encode_json, read_json
 from mars_routing.helpers.validation import finite_int_or_float, has_exact_keys
-from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
+from mars_routing.route_selection import ExecutionMode, ROUTE_TO_DEFENSE_ID
 
 FEATURES = ("edge_ratio", "cv", "mean_var", "entropy")
-CLASSES = ("typography", "patch", "clean", "unknown")
-TIERS = ("strong", "medium", "weak")
+CLASSES = tuple(attack.value for attack in AttackType)
+TIERS = tuple(tier.value for tier in ModelTier)
 PARAMS = {"gradient_threshold": 30, "block_size": 16}
 SCHEMA = "mars-tree-policy-1"
 
@@ -279,7 +282,7 @@ def validate_policy(policy: Any) -> dict[str, Any]:
             or search["min_samples_leaf"] != 1
             or type(search["attack_to_clean_penalty"]) is not float
             or search["attack_to_clean_penalty"] != 1.0
-            or search["score"] not in ("macro_f1_minus_attack_to_clean", "negative_expected_regret")
+            or not any(score.value == search["score"] for score in FitScore)
             or type(search["selected_depth"]) is not int
             or search["selected_depth"] not in (1, 2, 3)):
         raise PolicyError("unsupported search specification")
@@ -366,8 +369,8 @@ def route_with_policy(
     *,
     latency_budget: float | None = None,
     latency_costs: dict[str, float] | None = None,
-    execution_mode: str = "assigned",
-) -> tuple[str, dict[str, Any]]:
+    execution_mode: str = ExecutionMode.ASSIGNED.value,
+) -> SavedRoute:
     """Predict an input type, then apply routing.route to the saved table.
 
     A tree reaches unknown only through an explicit unknown leaf declared in
@@ -385,7 +388,9 @@ def route_with_policy(
     thresholds = RoutingThresholds(**{**routing.DEFAULT_THRESHOLDS,
                                       "gradient_threshold": params.gradient_threshold,
                                       "block_size": params.block_size})
-    _, features = routing.classify_attack_type(image, thresholds=thresholds)
+    features = AttackClassification.from_result(
+        routing.classify_attack_type(image, thresholds=thresholds)
+    ).features
     if set(features) != set(FEATURES):
         raise PolicyError("normative extractor returned an unexpected feature set")
     for name, value in features.items():
@@ -406,15 +411,16 @@ def route_with_policy(
         "features": {name: float(features[name]) for name in FEATURES},
         "route": route_name,
     }
-    if latency_budget is not None or latency_costs is not None or execution_mode != "assigned":
+    if (latency_budget is not None or latency_costs is not None
+            or execution_mode != ExecutionMode.ASSIGNED.value):
         trace.update({
-            "assigned_route": policy.routing_table.cells[classification, profile],
+            "assigned_route": policy.routing_table.route_for(RoutingCell(classification, profile)),
             "execution_mode": execution_mode,
             "latency_budget": None if latency_budget is None else float(latency_budget),
             "latency_profile_sha256": (None if latency_costs is None else
                 content_hash({name: float(value) for name, value in latency_costs.items()})),
         })
-    return route_name, trace
+    return SavedRoute(route_name, trace)
 
 
 @dataclass(frozen=True, slots=True)
@@ -435,19 +441,20 @@ def run_with_policy(
     defense_overrides: dict[str, Any] | None = None,
     latency_budget: float | None = None,
     latency_costs: dict[str, float] | None = None,
-    execution_mode: str = "assigned",
+    execution_mode: str = ExecutionMode.ASSIGNED.value,
     implementation: str = "measured",
 ) -> ConfiguredRun:
     """Route with the saved configuration and enforce budgets before inference."""
-    route_name, trace = route_with_policy(
+    selection = SavedRoute.from_result(route_with_policy(
         image, model_tier, policy,
         latency_budget=latency_budget, latency_costs=latency_costs,
         execution_mode=execution_mode,
-    )
+    ))
     pipeline = build_defense_pipeline(
-        route_name, model, seed=seed, defense_overrides=defense_overrides,
+        selection.route, model, seed=seed, defense_overrides=defense_overrides,
         implementation=implementation,
     )
+    trace = selection.trace
     trace["adapter_implementation"] = pipeline.implementation
     try:
         result = pipeline(image, text, seed=seed)
@@ -455,4 +462,4 @@ def run_with_policy(
         exc.result.metadata["routing"] = trace
         raise
     result.metadata["routing"] = trace
-    return ConfiguredRun(route=route_name, trace=trace, result=result)
+    return ConfiguredRun(route=selection.route, trace=trace, result=result)

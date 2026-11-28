@@ -5,9 +5,15 @@ Coverage concerns adapter membership, not empirical safety or equivalence.
 """
 
 from collections.abc import Mapping
+from enum import Enum
 
 from mars_routing.errors import InvalidBudgetError, InvalidConfigError, InvalidInputError, InvalidProfileError
 from mars_routing.helpers.validation import finite_number as finite_number
+
+
+class ExecutionMode(str, Enum):
+    ASSIGNED = "assigned"
+    COVERING = "covering"
 
 
 ROUTE_TO_DEFENSE_ID = {

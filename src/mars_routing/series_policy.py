@@ -18,7 +18,7 @@ from typing import Any
 from PIL import Image
 
 from mars_routing import routing
-from mars_routing._routing_records import RoutingTable, RoutingThresholds
+from mars_routing._routing_records import AttackClassification, RoutingTable, RoutingThresholds, SavedRoute
 from mars_routing.configured_routing import ConfiguredRun
 from mars_routing.defenses import build_defense_pipeline
 from mars_routing.errors import InvalidConfigError, InvalidInputError, InvalidProfileError, PipelinePhaseError
@@ -26,7 +26,7 @@ from mars_routing.helpers.hashing import sha256_hex
 from mars_routing.helpers.json_io import encode_json, read_json
 from mars_routing.helpers.paths import bundled_config_path
 from mars_routing.helpers.validation import has_exact_keys
-from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
+from mars_routing.route_selection import ExecutionMode, ROUTE_TO_DEFENSE_ID
 
 
 DEFAULT_SERIES_POLICY = bundled_config_path(__file__, "series_2026_09_05.json")
@@ -64,7 +64,7 @@ def validate_series_policy(policy: Any) -> dict[str, Any]:
         raise InvalidConfigError("expected a series schema-3 threshold policy")
     try:
         encoded = encode_json(
-            {k: v for k, v in policy.items() if k not in ("created_utc", "policy_sha256")},
+            {k: v for k, v in policy.items() if k not in {"created_utc", "policy_sha256"}},
             sort_keys=True, ensure_ascii=False, allow_nan=False,
         )
     except (TypeError, ValueError) as exc:
@@ -106,7 +106,7 @@ def load_series_policy_record(path: str | Path) -> SeriesPolicy:
 
 
 def route_series(image, model_tier, policy: SeriesPolicy | dict[str, Any] | None = None, *,
-                 latency_budget=None, latency_costs=None):
+                 latency_budget=None, latency_costs=None) -> SavedRoute:
     """Use calibrated priority thresholds and the saved design table exactly.
 
     model_tier is required; the archived series explicitly supplies medium.
@@ -122,12 +122,20 @@ def route_series(image, model_tier, policy: SeriesPolicy | dict[str, Any] | None
         tier = routing.ModelTier(model_tier)
     except (ValueError, TypeError) as exc:
         raise InvalidProfileError("invalid series model tier") from exc
-    attack, features = routing.classify_attack_type(image, thresholds=policy.thresholds)
-    name = routing.route(attack, tier, routing_table=policy.routing_table, latency_budget=latency_budget,
-                         latency_costs=latency_costs, execution_mode="assigned")
-    return name, {"policy_sha256": policy.policy_sha256, "model_tier": tier.value,
-                  "predicted_class": attack.value, "features": features, "route": name,
-                  "adapter_implementation": "measured", "execution_mode": "assigned"}
+    classification = AttackClassification.from_result(
+        routing.classify_attack_type(image, thresholds=policy.thresholds)
+    )
+    name = routing.route(
+        classification.attack_type, tier, routing_table=policy.routing_table,
+        latency_budget=latency_budget, latency_costs=latency_costs,
+        execution_mode=ExecutionMode.ASSIGNED.value,
+    )
+    return SavedRoute(name, {
+        "policy_sha256": policy.policy_sha256, "model_tier": tier.value,
+        "predicted_class": classification.attack_type.value,
+        "features": classification.features, "route": name,
+        "adapter_implementation": "measured", "execution_mode": ExecutionMode.ASSIGNED.value,
+    })
 
 
 def run_series(image, text, model, model_tier, policy: SeriesPolicy | dict[str, Any] | None = None, *,
@@ -137,15 +145,16 @@ def run_series(image, text, model, model_tier, policy: SeriesPolicy | dict[str, 
     For archived chat templates use ModelConfig(prompt_policy='series_2026_09_05').
     This helper loads no weights and never falls back to EXAMPLE_MODEL_TIERS.
     """
-    name, trace = route_series(image, model_tier, policy, latency_budget=latency_budget,
-                               latency_costs=latency_costs)
+    selection = SavedRoute.from_result(route_series(
+        image, model_tier, policy, latency_budget=latency_budget, latency_costs=latency_costs,
+    ))
     config = getattr(model, "config", None)
     if config is not None and getattr(config, "prompt_policy", None) != "series_2026_09_05":
         raise InvalidConfigError("run_series requires model prompt_policy='series_2026_09_05'")
     try:
-        result = build_defense_pipeline(name, model, implementation="measured")(image, text)
+        result = build_defense_pipeline(selection.route, model, implementation="measured")(image, text)
     except PipelinePhaseError as exc:
-        exc.result.metadata["routing"] = trace
+        exc.result.metadata["routing"] = selection.trace
         raise
-    result.metadata["routing"] = trace
-    return ConfiguredRun(route=name, trace=trace, result=result)
+    result.metadata["routing"] = selection.trace
+    return ConfiguredRun(route=selection.route, trace=selection.trace, result=result)

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from mars_routing.helpers.tabular import read_csv_rows as _read_csv
-from mars_routing.policy_decision import decide_policy
+from mars_routing.policy_decision import DeploymentChoice, decide_policy
 
 MENU = ('none', 'adashield', 'smoothvlm+adashield+rapguard')
 
@@ -76,7 +76,7 @@ def main() -> None:
         checks.append(DecisionCheck(model, weight, new['decision'], differences, tuple(csv_differences)))
     args.out.mkdir(parents=True, exist_ok=True)
     summary = {'checked': len(checks), 'identical': sum(check.identical for check in checks),
-               'constant': sum(check.decision == 'constant' for check in checks)}
+               'constant': sum(check.decision == DeploymentChoice.CONSTANT.value for check in checks)}
     result = {**summary, 'checks': [check.to_wire() for check in checks]}
     (args.out / 'decision_recheck.json').write_text(json.dumps(result, indent=2) + '\n')
     print(json.dumps(summary))

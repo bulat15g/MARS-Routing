@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from mars_routing._routing_records import ModelTier, SavedRoute
 from mars_routing.series_policy import DEFAULT_SERIES_POLICY, load_series_policy_record, route_series
 
 
@@ -40,8 +41,8 @@ def main() -> None:
             source = image_map[f'replay|{model}|{sample_id}']
             with Image.open(source['image_path']) as raw:
                 image = raw.convert('RGB')
-            actual, _ = route_series(image, 'medium', policy)
-            checks.append(RouteCheck(model, sample_id, row['route'], actual))
+            selection = SavedRoute.from_result(route_series(image, ModelTier.MEDIUM.value, policy))
+            checks.append(RouteCheck(model, sample_id, row['route'], selection.route))
     summary = {'checked': len(checks), 'matched': sum(check.match for check in checks),
                'policy_sha256': policy.policy_sha256}
     rows = [{**asdict(check), 'match': check.match} for check in checks]

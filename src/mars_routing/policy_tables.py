@@ -14,12 +14,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import math
 
+from mars_routing._routing_records import AttackType
 from mars_routing.helpers.validation import finite_number
 from mars_routing.helpers.validation import sequence_items as _sequence
 from mars_routing.route_selection import ROUTE_ORDER, feasible_routes
 
 
-INPUT_TYPES = frozenset({"typography", "patch", "clean", "unknown"})
+INPUT_TYPES = frozenset(attack.value for attack in AttackType)
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,13 +157,33 @@ def best_constant_route(
     latency_costs: dict[str, float] | None = None,
 ) -> dict[str, str | float]:
     """Return {route, value} for the best feasible input-independent route."""
+    return best_constant_route_record(
+        effects, priors, latency_budget=latency_budget, latency_costs=latency_costs,
+    ).to_wire()
+
+
+@dataclass(frozen=True, slots=True)
+class BestConstantRoute:
+    route: str
+    value: float
+
+    def to_wire(self) -> dict[str, str | float]:
+        return {"route": self.route, "value": self.value}
+
+
+def best_constant_route_record(
+    effects: dict[str, dict[str, float]], priors: dict[str, float], *,
+    latency_budget: float | None = None,
+    latency_costs: dict[str, float] | None = None,
+) -> BestConstantRoute:
+    """Return the best feasible input-independent route and its expected value."""
     model = _effects_and_priors(effects, priors)
     values, prior = model.values, model.prior
     feasible = feasible_routes(model.routes, latency_budget, latency_costs)
     scores = {name: math.fsum(prior[label] * values[label][name] for label in values)
               for name in feasible}
     name = max(feasible, key=scores.__getitem__)
-    return {"route": name, "value": scores[name]}
+    return BestConstantRoute(name, scores[name])
 
 
 def oracle_value(

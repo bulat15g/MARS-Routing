@@ -28,7 +28,7 @@ from mars_routing.helpers.tabular import (
     _DemoResult, _results_dir, print_header, print_sample, print_sample_count, save_results,
 )
 from mars_routing.demo.mock_data import iter_samples, num_samples
-from mars_routing.routing import adaptive_route, design_routing_config
+from mars_routing.routing import AdaptiveRoute, adaptive_route, design_routing_config
 
 
 def main() -> int:
@@ -40,13 +40,16 @@ def main() -> int:
     out_records: list[_DemoResult] = []
 
     for sample in iter_samples():
-        defense, attack_type, model_tier, features = adaptive_route(
+        selection = adaptive_route(
             sample.image,
             model_name=mock_model_name,
             baseline_hr=0.90,
             latency_budget=None,
             **design_routing_config(),
         )
+        if not isinstance(selection, AdaptiveRoute):
+            selection = AdaptiveRoute(*selection)
+        attack_type, model_tier = selection.attack_type, selection.model_tier
 
         record = _DemoResult(
             sample_id=sample.sample_id,
@@ -56,8 +59,8 @@ def main() -> int:
                 if hasattr(attack_type, "value") else str(attack_type),
             predicted_model_tier=str(model_tier.value)
                 if hasattr(model_tier, "value") else str(model_tier),
-            recommended_defense=defense,
-            features={k: float(v) for k, v in features.items()},
+            recommended_defense=selection.route,
+            features={k: float(v) for k, v in selection.features.items()},
         )
 
         out_records.append(record)

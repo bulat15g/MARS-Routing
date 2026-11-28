@@ -19,11 +19,14 @@ from typing import Optional
 import numpy as np
 from PIL import Image
 
-from mars_routing._routing_records import AttackType, ModelTier, RoutingTable, RoutingThresholds
+from mars_routing._routing_records import (
+    AdaptiveRoute, AttackClassification, AttackType, BlockVariance, ModelTier,
+    RoutingCell, RoutingKey, RoutingTable, RoutingThresholds,
+)
 from mars_routing.helpers.validation import finite_number
 from mars_routing.route_selection import (
     ROUTE_TO_DEFENSE_ID, select_assigned_route, select_covering_route,
-    InvalidBudgetError, InvalidConfigError, InvalidInputError, InvalidProfileError,
+    ExecutionMode, InvalidBudgetError, InvalidConfigError, InvalidInputError, InvalidProfileError,
 )
 
 
@@ -95,15 +98,15 @@ def compute_edge_ratio(gray: np.ndarray, tau_g: int = 30) -> float:
 
 def compute_block_variance_cv(
     gray: np.ndarray, block_size: int = 16
-) -> tuple[float, float]:
+) -> BlockVariance:
     """
     Compute coefficient of variation of block variances (SPEC.md, mars-classifier).
 
     Divides image into non-overlapping BxB blocks, computes per-block
-    pixel variance, then returns (CV_sigma, mean_variance).
+    pixel variance, then returns the coefficient and mean.
 
     Returns:
-        (cv, mean_var) — coefficient of variation and mean block variance.
+        BlockVariance with the coefficient of variation and mean block variance.
     """
     if type(block_size) is not int or block_size <= 0:
         raise ValueError("block_size must be a positive integer")
@@ -112,7 +115,7 @@ def compute_block_variance_cv(
     bw = w // block_size
 
     if bh == 0 or bw == 0:
-        return 0.0, 0.0
+        return BlockVariance(0.0, 0.0)
 
     # Crop to exact block grid
     cropped = gray[:bh * block_size, :bw * block_size].astype(np.float64)
@@ -128,7 +131,7 @@ def compute_block_variance_cv(
     eps = 1e-6
     cv = std_var / (mean_var + eps)
 
-    return float(cv), float(mean_var)
+    return BlockVariance(float(cv), float(mean_var))
 
 
 def compute_entropy(gray: np.ndarray) -> float:
@@ -150,7 +153,7 @@ def compute_entropy(gray: np.ndarray) -> float:
 def classify_attack_type(
     image: "Image.Image | np.ndarray",
     thresholds: Mapping[str, int | float] | RoutingThresholds | None = None,
-) -> tuple[AttackType, dict]:
+) -> AttackClassification:
     """
     Classify the attack type of an input image.
 
@@ -165,7 +168,7 @@ def classify_attack_type(
         thresholds: Explicit thresholds; missing keys use the named design example.
 
     Returns:
-        (attack_type, features) — classified type and computed features dict.
+        AttackClassification with the classified type and computed features dict.
     """
     gray = normalize_image(image)
     if isinstance(thresholds, RoutingThresholds):
@@ -181,7 +184,10 @@ def classify_attack_type(
 
     # Compute features
     edge_ratio = compute_edge_ratio(gray, tau_g=t.gradient_threshold)
-    cv, mean_var = compute_block_variance_cv(gray, block_size=t.block_size)
+    variance = compute_block_variance_cv(gray, block_size=t.block_size)
+    if not isinstance(variance, BlockVariance):
+        variance = BlockVariance(*variance)
+    cv, mean_var = variance.cv, variance.mean_var
     entropy = compute_entropy(gray)
 
     features = {
@@ -193,17 +199,17 @@ def classify_attack_type(
 
     # K=0 supplies no evidence about local variance, rather than a clean image.
     if min(gray.shape) < t.block_size:
-        return AttackType.UNKNOWN, features
+        return AttackClassification(AttackType.UNKNOWN, features)
 
     # Decision rules (priority order)
     if edge_ratio > t.edge_threshold and entropy > t.entropy_threshold:
-        return AttackType.TYPOGRAPHY, features
+        return AttackClassification(AttackType.TYPOGRAPHY, features)
     elif cv > t.cv_threshold and mean_var > t.mean_var_threshold:
-        return AttackType.PATCH, features
+        return AttackClassification(AttackType.PATCH, features)
     elif edge_ratio < t.clean_edge_max and cv < t.clean_cv_max:
-        return AttackType.CLEAN, features
+        return AttackClassification(AttackType.CLEAN, features)
     else:
-        return AttackType.UNKNOWN, features
+        return AttackClassification(AttackType.UNKNOWN, features)
 
 
 # ---------------------------------------------------------------------------
@@ -277,7 +283,7 @@ def profile_model(model_name: str, baseline_hr: Optional[float] = None) -> Model
 #   D4=adashield+rapguard, D5=smoothvlm+rapguard,
 #   D6=smoothvlm+adashield, D7=smoothvlm+adashield+rapguard
 
-ROUTING_TABLE: dict[tuple[AttackType, ModelTier], str] = {
+ROUTING_TABLE: dict[RoutingKey, str] = {
     # Typography attacks
     (AttackType.TYPOGRAPHY, ModelTier.STRONG): "none",
     (AttackType.TYPOGRAPHY, ModelTier.MEDIUM): "adashield",
@@ -305,8 +311,8 @@ def route(
     latency_budget: Optional[float] = None,
     latency_costs: Optional[dict[str, float]] = None,
     *,
-    routing_table: Mapping[tuple[AttackType, ModelTier], str] | RoutingTable | None = None,
-    execution_mode: str = "assigned",
+    routing_table: Mapping[RoutingKey, str] | RoutingTable | None = None,
+    execution_mode: str = ExecutionMode.ASSIGNED.value,
 ) -> str:
     """
     Select a factory route from a complete input-type × model-profile table.
@@ -331,15 +337,16 @@ def route(
         raise InvalidProfileError("unsupported model tier") from exc
     if routing_table is None:
         raise InvalidConfigError("explicit routing_table required; use design_routing_config() for the example")
-    if isinstance(routing_table, RoutingTable):
-        table = routing_table.cells
-    else:
-        table = routing_table
-        RoutingTable.validate_cells(table)
-    if execution_mode not in ("assigned", "covering"):
+    if not isinstance(routing_table, RoutingTable):
+        RoutingTable.validate_cells(routing_table)
+    if not any(mode.value == execution_mode for mode in ExecutionMode):
         raise InvalidConfigError("execution_mode must be assigned or covering")
-    select = select_assigned_route if execution_mode == "assigned" else select_covering_route
-    return select(table[(attack_type, model_tier)], latency_budget, latency_costs)
+    select = (select_assigned_route if execution_mode == ExecutionMode.ASSIGNED.value
+              else select_covering_route)
+    required = (routing_table.route_for(RoutingCell(attack_type, model_tier))
+                if isinstance(routing_table, RoutingTable)
+                else routing_table[attack_type, model_tier])
+    return select(required, latency_budget, latency_costs)
 
 
 # ---------------------------------------------------------------------------
@@ -359,9 +366,9 @@ def adaptive_route(
     latency_costs: Optional[dict[str, float]] = None,
     thresholds: Mapping[str, int | float] | RoutingThresholds | None = None,
     *,
-    routing_table: Mapping[tuple[AttackType, ModelTier], str] | RoutingTable | None = None,
-    execution_mode: str = "assigned",
-) -> tuple[str, AttackType, ModelTier, dict]:
+    routing_table: Mapping[RoutingKey, str] | RoutingTable | None = None,
+    execution_mode: str = ExecutionMode.ASSIGNED.value,
+) -> AdaptiveRoute:
     """
     Full routing pipeline: classify image -> profile model -> route.
 
@@ -378,7 +385,7 @@ def adaptive_route(
             design_routing_config() supplies the named design example.
 
     Returns:
-        (defense_config, attack_type, model_tier, features)
+        AdaptiveRoute with the selected defense, attack type, tier and features.
     """
     normalize_image(image)  # Select order: input, model profile, configuration.
     model_tier = profile_model(model_name, baseline_hr=baseline_hr)
@@ -387,9 +394,9 @@ def adaptive_route(
         and (not isinstance(thresholds, Mapping) or set(thresholds) != set(DEFAULT_THRESHOLDS))
     ):
         raise InvalidConfigError("explicit full thresholds and routing_table required")
-    attack_type, features = classify_attack_type(image, thresholds=thresholds)
+    classification = AttackClassification.from_result(classify_attack_type(image, thresholds=thresholds))
     defense = route(
-        attack_type,
+        classification.attack_type,
         model_tier,
         latency_budget=latency_budget,
         latency_costs=latency_costs,
@@ -397,4 +404,4 @@ def adaptive_route(
         execution_mode=execution_mode,
     )
 
-    return defense, attack_type, model_tier, features
+    return AdaptiveRoute(defense, classification.attack_type, model_tier, classification.features)

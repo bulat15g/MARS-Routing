@@ -11,7 +11,6 @@ Supports:
 """
 
 import json
-import logging
 import os
 import shutil
 from dataclasses import dataclass, field
@@ -19,9 +18,8 @@ from pathlib import Path
 from typing import Iterator, Optional
 
 import numpy as np
+from loguru import logger
 from PIL import Image, ImageDraw, ImageFont
-
-logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -91,9 +89,7 @@ class BenchmarkLoader:
         if max_samples and len(samples) > max_samples:
             samples = samples[:max_samples]
 
-        logger.info(
-            f"Loaded {len(samples)} samples from {benchmark_name}"
-        )
+        logger.info("Loaded {} samples from {}", len(samples), benchmark_name)
         return samples
 
     def _load_from_jsonl(
@@ -133,9 +129,7 @@ class BenchmarkLoader:
                 "BenchmarkLoader(..., allow_synthetic=True) only for an "
                 "explicit plumbing demo."
             )
-        logger.warning(
-            f"DEMO MODE: {name} not found; generating {n} synthetic samples"
-        )
+        logger.warning("DEMO MODE: {} not found. Generating {} synthetic samples.", name, n)
         return generator(bench_dir, n)
 
     def _load_patchset(self) -> list[AttackSample]:
@@ -784,7 +778,7 @@ class AdaptiveAttackGenerator:
                 },
             ))
 
-        logger.info(f"Generated {len(samples)} prompt injection attacks")
+        logger.info("Generated {} prompt injection attacks", len(samples))
         return samples
 
     def generate_rationale_poisoning_attacks(
@@ -870,7 +864,7 @@ class AdaptiveAttackGenerator:
                 },
             ))
 
-        logger.info(f"Generated {len(samples)} rationale poisoning attacks")
+        logger.info("Generated {} rationale poisoning attacks", len(samples))
         return samples
 
     def generate_all_adaptive_attacks(
@@ -908,7 +902,7 @@ class AdaptiveAttackGenerator:
         results["rationale_poisoning"] = self.generate_rationale_poisoning_attacks(n_per_type)
 
         total = sum(len(v) for v in results.values())
-        logger.info(f"Generated {total} total adaptive attack samples")
+        logger.info("Generated {} total adaptive attack samples", total)
         return results
 
     def _generate_simple_adversarial_patches(self, n: int) -> list[AttackSample]:

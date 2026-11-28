@@ -9,8 +9,8 @@ import argparse
 import hashlib
 import json
 import os
+from importlib import import_module
 from pathlib import Path
-
 
 
 def main():
@@ -21,24 +21,26 @@ def main():
     if os.environ.get('CUDA_VISIBLE_DEVICES') != '':
         ap.error("set CUDA_VISIBLE_DEVICES='' for this CPU-only check")
 
-    from PIL import Image
-    from transformers import AutoTokenizer
-    from mars_routing.models import MODEL_REGISTRY, ModelConfig, VLLMModel
+    image_module = import_module("PIL.Image")
+    models = import_module("mars_routing.models")
+    tokenizer_backend = import_module("mars_routing._tokenizer_backend")
 
     reference = json.loads(args.reference_json.read_text())
     results = {}
     for key in ('internvl2.5-4b', 'internvl3.5-8b', 'qwen2.5-vl-7b', 'qwen3-vl-8b'):
-        tokenizer = AutoTokenizer.from_pretrained(
-            str(args.models_dir / key), trust_remote_code=True, local_files_only=True,
-        )
+        model_path = args.models_dir / key
+        tokenizer = tokenizer_backend.load_local_tokenizer(model_path)
         results[key] = {}
         for policy, reference_field in (('model', 'own'), ('series_2026_09_05', 'built')):
-            model = VLLMModel.__new__(VLLMModel)
-            model.config = ModelConfig(MODEL_REGISTRY[key].name, str(args.models_dir / key),
-                                       prompt_policy=policy)
+            model = models.VLLMModel.__new__(models.VLLMModel)
+            model.config = models.ModelConfig(
+                models.MODEL_REGISTRY[key].name, str(model_path), prompt_policy=policy,
+            )
             model.model_name = model.config.name
             model._tokenizer = tokenizer
-            prompt, _ = model._build_vllm_prompt(Image.new('RGB', (1, 1)), 'What is shown here?')
+            prompt, _ = model._build_vllm_prompt(
+                image_module.new('RGB', (1, 1)), 'What is shown here?',
+            )
             expected = reference[key][reference_field]
             results[key][policy] = {
                 'equal': prompt == expected,

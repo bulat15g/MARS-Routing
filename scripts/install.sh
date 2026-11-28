@@ -21,39 +21,41 @@ for arg in "$@"; do
     case "${arg}" in
         --full) REQ_FILE="${ROOT}/requirements.txt" ;;
         --smoke-test) SMOKE_TEST=true ;;
-        *) echo "unknown argument: ${arg}" >&2; exit 2 ;;
+        *)
+            printf 'unknown argument: %s\n' "${arg}" >&2
+            exit 2
+            ;;
     esac
 done
 
-echo "[mars/install] installing requirements from ${REQ_FILE}"
 "${PYTHON_BIN}" -m pip install -r "${REQ_FILE}"
 "${PYTHON_BIN}" -m pip install "${ROOT}"
 
 if [[ "${SMOKE_TEST}" == true ]]; then
-    echo "[mars/install] running import smoke test"
     "${PYTHON_BIN}" - <<'PY'
 import importlib
 
+from loguru import logger
+
 mods = [
-    "software.mars.src.models",
-    "software.mars.src.defenses",
-    "software.mars.src.routing",
-    "software.mars.src.metrics",
-    "software.mars.src.pipeline",
-    "software.mars.src.attacks",
+    "mars_routing.models",
+    "mars_routing.defenses",
+    "mars_routing.routing",
+    "mars_routing.metrics",
+    "mars_routing.pipeline",
+    "mars_routing.attacks",
+    "mars_routing.demo",
 ]
 failed = []
-for m in mods:
+for module in mods:
     try:
-        importlib.import_module(m)
-        print(f"  OK  {m}")
+        importlib.import_module(module)
+        logger.info("Imported {}", module)
     except Exception as exc:
-        print(f"  FAIL {m}: {exc}")
-        failed.append(m)
+        logger.error("Failed to import {}: {}", module, exc)
+        failed.append(module)
 
 if failed:
-    raise SystemExit(f"import smoke test failed: {', '.join(failed)}")
+    raise SystemExit(1)
 PY
 fi
-
-echo "[mars/install] done."

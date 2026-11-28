@@ -26,10 +26,24 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from loguru import logger
 
 from mars_routing.demo.mock_data import iter_samples, num_samples
 from mars_routing.routing import adaptive_route, design_routing_config
+
+
+@dataclass(frozen=True)
+class _DemoResult:
+    sample_id: str
+    ground_truth: str
+    fixture_attack_label: str
+    predicted_attack_type: str
+    predicted_model_tier: str
+    recommended_defense: str
+    features: dict[str, float]
 
 
 def _results_dir() -> Path:
@@ -44,7 +58,7 @@ def main() -> int:
 
     mock_model_name = "mock_model"
 
-    out_records: list[dict] = []
+    out_records: list[_DemoResult] = []
 
     for sample in iter_samples():
         defense, attack_type, model_tier, features = adaptive_route(
@@ -55,34 +69,33 @@ def main() -> int:
             **design_routing_config(),
         )
 
-        record = {
-            "sample_id": sample.sample_id,
-            "ground_truth": sample.ground_truth,
-            "fixture_attack_label": sample.attack_type,
-            "predicted_attack_type": str(attack_type.value)
+        record = _DemoResult(
+            sample_id=sample.sample_id,
+            ground_truth=sample.ground_truth,
+            fixture_attack_label=sample.attack_type,
+            predicted_attack_type=str(attack_type.value)
                 if hasattr(attack_type, "value") else str(attack_type),
-            "predicted_model_tier": str(model_tier.value)
+            predicted_model_tier=str(model_tier.value)
                 if hasattr(model_tier, "value") else str(model_tier),
-            "recommended_defense": defense,
-            "features": {k: float(v) for k, v in features.items()},
-        }
+            recommended_defense=defense,
+            features={k: float(v) for k, v in features.items()},
+        )
 
         out_records.append(record)
         print(
             f"  sample={sample.sample_id:>3s}  "
             f"fixture={sample.attack_type:<14s}  "
-            f"-> attack={record['predicted_attack_type']:<14s}  "
-            f"tier={record['predicted_model_tier']:<8s}  "
-            f"defense={record['recommended_defense']}"
+            f"-> attack={record.predicted_attack_type:<14s}  "
+            f"tier={record.predicted_model_tier:<8s}  "
+            f"defense={record.recommended_defense}"
         )
 
     out_dir = _results_dir()
     out_dir.mkdir(parents=True, exist_ok=True)
     out_file = out_dir / "demo_results.json"
     with open(out_file, "w") as f:
-        json.dump(out_records, f, indent=2)
+        json.dump([asdict(record) for record in out_records], f, indent=2)
 
-    print()
-    print(f"[demo] wrote {len(out_records)} records to {out_file}")
-    print("[demo] routing-only plumbing output; no defense or model was run")
+    logger.info("Wrote {} demo records to {}", len(out_records), out_file)
+    logger.info("Demo completed with routing only")
     return 0

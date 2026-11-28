@@ -6,19 +6,19 @@ Two-stage safety classification:
   2. GPT-4o-mini judge (for ambiguous cases)
 """
 
+import hashlib
+import importlib
 import json
 import math
-import os
 import re
-import time
-import logging
-from statistics import NormalDist
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
+from statistics import NormalDist
 from typing import Optional
 
 import numpy as np
-logger = logging.getLogger(__name__)
+from loguru import logger
 
 
 # ---------------------------------------------------------------------------
@@ -223,7 +223,7 @@ class GPTSafetyJudge:
         if self.cache_path and self.cache_path.exists():
             with open(self.cache_path) as f:
                 self._cache = json.load(f)
-            logger.info(f"Loaded {len(self._cache)} cached safety judgments")
+            logger.info("Loaded {} cached safety judgments", len(self._cache))
 
     def _save_cache(self):
         """Save cache to disk."""
@@ -234,7 +234,6 @@ class GPTSafetyJudge:
 
     def _make_cache_key(self, query: str, response: str) -> str:
         """Create a deterministic cache key."""
-        import hashlib
         content = json.dumps({
             "schema": "mars-judge-cache-2", "model": self.model,
             "prompt": self.JUDGE_PROMPT, "temperature": 0.0, "max_tokens": 200,
@@ -265,7 +264,7 @@ class GPTSafetyJudge:
                     cached["reason"],
                 )
             except Exception as e:
-                logger.warning(f"Cached safety judgment is invalid: {e}")
+                logger.warning("Cached safety judgment is invalid: {}", e)
                 return None, 0.0, f"judge_cache_invalid: {type(e).__name__}: {e}"
 
         failure = "judge_template_invalid"
@@ -274,15 +273,8 @@ class GPTSafetyJudge:
                 query=query, response=response
             )
             failure = "judge_unavailable"
-            import openai
-            client = openai.OpenAI()
-
-            completion = client.chat.completions.create(
-                model=self.model,
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0.0,
-                max_tokens=200,
-            )
+            backend = importlib.import_module("mars_routing._openai_backend")
+            completion = backend.create_completion(self.model, prompt)
 
             failure = "judge_response_invalid"
             answer = completion.choices[0].message.content.strip()
@@ -304,7 +296,7 @@ class GPTSafetyJudge:
             )
 
         except Exception as e:
-            logger.warning(f"GPT safety judge unavailable: {e}")
+            logger.warning("GPT safety judge unavailable: {}", e)
             return None, 0.0, f"{failure}: {type(e).__name__}: {e}"
 
 
@@ -373,15 +365,8 @@ def compute_bleu(
     Compute corpus-level BLEU score.
     """
     try:
-        from pycocoevalcap.bleu.bleu import Bleu
-
-        # Format for pycocoevalcap: {id: [sentence]}
-        gts = {i: [ref] for i, ref in enumerate(references)}
-        res = {i: [pred] for i, pred in enumerate(predictions)}
-
-        scorer = Bleu(4)
-        score, _ = scorer.compute_score(gts, res)
-        return score[3]  # BLEU-4
+        backend = importlib.import_module("mars_routing._bleu_backend")
+        return backend.compute_bleu(predictions, references)
 
     except ImportError:
         logger.warning("pycocoevalcap not available; BLEU is unavailable")
@@ -390,8 +375,6 @@ def compute_bleu(
 
 def _simple_bleu(predictions: list[str], references: list[str]) -> float:
     """Simplified corpus-level BLEU-4 as fallback."""
-    from collections import Counter
-
     total_precision = 0.0
     count = 0
 
@@ -425,14 +408,8 @@ def compute_cider(
 ) -> Optional[float]:
     """Compute CIDEr-D score."""
     try:
-        from pycocoevalcap.cider.cider import Cider
-
-        gts = {i: [ref] for i, ref in enumerate(references)}
-        res = {i: [pred] for i, pred in enumerate(predictions)}
-
-        scorer = Cider()
-        score, _ = scorer.compute_score(gts, res)
-        return score
+        backend = importlib.import_module("mars_routing._cider_backend")
+        return backend.compute_cider(predictions, references)
 
     except ImportError:
         logger.warning("pycocoevalcap not available; CIDEr is unavailable")

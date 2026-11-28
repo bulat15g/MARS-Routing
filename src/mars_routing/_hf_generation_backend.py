@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import torch
 
-from mars_routing._model_records import GenerationOutput
+from mars_routing._model_records import GenerationOutput, _BuiltPrompt
 
 if TYPE_CHECKING:
     from mars_routing.models import VLLMModel
@@ -19,13 +19,13 @@ def generate(
     if seed is not None:
         torch.manual_seed(seed)
 
-    prompt, _ = model._build_vllm_prompt(image, text)
+    prompt = _BuiltPrompt.from_result(model._build_vllm_prompt(image, text))
     if model._processor is not None:
         inputs = model._processor(
-            images=image, text=prompt, return_tensors="pt"
+            images=image, text=prompt.text, return_tensors="pt"
         ).to(model._hf_model.device)
     else:
-        inputs = model._tokenizer(prompt, return_tensors="pt").to(model._hf_model.device)
+        inputs = model._tokenizer(prompt.text, return_tensors="pt").to(model._hf_model.device)
 
     gen_kwargs = {
         "max_new_tokens": max_tokens,

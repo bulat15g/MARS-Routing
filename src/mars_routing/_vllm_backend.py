@@ -9,11 +9,13 @@ from typing import TYPE_CHECKING
 import vllm
 from loguru import logger
 
+from mars_routing._model_records import _VLLMLoad
+
 if TYPE_CHECKING:
     from mars_routing.models import ModelConfig
 
 
-def load_engine(config: ModelConfig, model_path: str):
+def load_engine(config: ModelConfig, model_path: str) -> _VLLMLoad:
     # Resolve the current SDK so a preloaded backend also honors injected SDKs.
     sdk = vllm if modules.get("vllm") is vllm else import_module("vllm")
     sampling_params = sdk.SamplingParams
@@ -31,4 +33,4 @@ def load_engine(config: ModelConfig, model_path: str):
         dtype=config.dtype,
         enforce_eager=False,
     )
-    return engine, sampling_params
+    return _VLLMLoad(engine=engine, sampling_params=sampling_params)

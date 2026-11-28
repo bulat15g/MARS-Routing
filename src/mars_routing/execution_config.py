@@ -23,12 +23,25 @@ from mars_routing.helpers.validation import (
 PathValue = str | PathLike[str]
 ModelConfigT = TypeVar("ModelConfigT")
 PROMPT_POLICIES = ("model", "series_2026_09_05")
+_PROMPT_POLICY_VALUES = frozenset(PROMPT_POLICIES)
+_MODEL_BACKENDS = frozenset({"vllm", "hf"})
+_DEFENSE_IMPLEMENTATIONS = frozenset({"measured", "faithful"})
+
+
+def _is_prompt_policy(value: object) -> bool:
+    if type(value) is str:
+        return value in _PROMPT_POLICY_VALUES
+    return isinstance(value, str) and value in PROMPT_POLICIES
 
 
 def validate_model_options(backend: str, prompt_policy: str, max_model_len: int | None) -> None:
-    if not isinstance(backend, str) or backend not in ("vllm", "hf"):
+    if type(backend) is str:
+        supported_backend = backend in _MODEL_BACKENDS
+    else:
+        supported_backend = isinstance(backend, str) and ("vllm" == backend or "hf" == backend)
+    if not supported_backend:
         raise InvalidConfigError(f"Unsupported backend '{backend}'; expected 'vllm' or 'hf'")
-    if not isinstance(prompt_policy, str) or prompt_policy not in PROMPT_POLICIES:
+    if not _is_prompt_policy(prompt_policy):
         raise InvalidConfigError("prompt_policy must be 'model' or 'series_2026_09_05'")
     if max_model_len is not None and (
         isinstance(max_model_len, bool) or not isinstance(max_model_len, Integral)
@@ -307,7 +320,13 @@ class DefenseSettings:
     @classmethod
     def from_mapping(cls, data: ConfigMapping) -> "DefenseSettings":
         implementation = data.get("adapter_implementation")
-        if implementation not in (None, "measured", "faithful"):
+        if type(implementation) is str:
+            supported = implementation in _DEFENSE_IMPLEMENTATIONS
+        else:
+            supported = (
+                None == implementation or "measured" == implementation or "faithful" == implementation
+            )
+        if not supported:
             raise InvalidConfigError("implementation must be 'measured' or 'faithful'")
         raw_params = data.get("defense_params")
         params = {} if raw_params is None else _mapping(raw_params, "defense_params")

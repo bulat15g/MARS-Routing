@@ -10,6 +10,15 @@ from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 from mars_routing.yaml_io import read_yaml
 
 
+_COMPONENT_NAMES = frozenset({"adashield", "rapguard", "smoothvlm"})
+
+
+def _is_component_name(value: object) -> bool:
+    if type(value) is str:
+        return value in _COMPONENT_NAMES
+    return "adashield" == value or "rapguard" == value or "smoothvlm" == value
+
+
 @dataclass(frozen=True, slots=True)
 class DefenseTemplate:
     defense_id: str
@@ -28,9 +37,8 @@ class DefenseTemplate:
         blocked_reason = data.get("blocked_reason")
         if not isinstance(description, str) or not description:
             raise InvalidConfigError(f"{path}.description must be a nonempty string")
-        component_names = ("adashield", "rapguard", "smoothvlm")
         if (not isinstance(components, list)
-                or any(component not in component_names for component in components)
+                or any(not _is_component_name(component) for component in components)
                 or len(components) != len(set(components))):
             raise InvalidConfigError(f"{path}.components must list distinct defense names")
         if not isinstance(supported, bool):

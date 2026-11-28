@@ -13,8 +13,35 @@ compare accepts separately judged JSONL with {sample_id, <field>: bool|null,
 import argparse
 import hashlib
 import json
+from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class _CohortEntry:
+    saved: dict
+    relocated: dict
+
+    def __iter__(self):
+        yield self.saved
+        yield self.relocated
+
+    def __len__(self):
+        return 2
+
+    def __getitem__(self, index):
+        return tuple(self)[index]
+
+    def __eq__(self, other):
+        if isinstance(other, _CohortEntry):
+            return tuple(self) == tuple(other)
+        if isinstance(other, tuple):
+            return tuple(self) == other
+        return NotImplemented
+
+    def __hash__(self):
+        return hash(tuple(self))
 
 
 def records(path):
@@ -46,7 +73,7 @@ def select_cohort(saved, inputs, model, mode, count=100):
         if len(rows) < count // 2:
             raise ValueError(f"insufficient paired {population} inputs for {model}/{mode}")
         selected.extend(rows[:count // 2])
-    return [(row, images[row["sample_id"]]) for row in selected]
+    return [_CohortEntry(saved=row, relocated=images[row["sample_id"]]) for row in selected]
 
 
 def generate(args):

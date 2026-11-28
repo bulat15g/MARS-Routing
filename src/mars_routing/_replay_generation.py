@@ -30,7 +30,12 @@ def generate(args, records, select_cohort):
         if args.mode == "mars" else None
     )
     prepared: list[_PreparedSample] = []
-    for old, relocated in cohort:
+    for entry in cohort:
+        if hasattr(entry, "saved"):
+            old = entry.saved
+            relocated = entry.relocated
+        else:
+            old, relocated = entry
         path = Path(relocated["image_path"])
         digest = sha256_hex(path.read_bytes())
         if digest != relocated.get("image_file_sha256"):
@@ -39,7 +44,11 @@ def generate(args, records, select_cohort):
             image = source.convert("RGB")
         route = old["effective_defense"]
         if policy is not None:
-            current, _ = series_policy.route_series(image, "medium", policy)
+            decision = series_policy.route_series(image, "medium", policy)
+            if hasattr(decision, "route"):
+                current = decision.route
+            else:
+                current, _ = decision
             if current != route:
                 raise ValueError(f"saved/current route mismatch: {old['sample_id']}: {route}/{current}")
         if not isinstance(old.get("response"), str) or not old["response"].strip():

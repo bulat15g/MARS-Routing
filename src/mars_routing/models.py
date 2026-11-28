@@ -22,10 +22,21 @@ from loguru import logger
 from PIL import Image
 
 from mars_routing import yaml_io
-from mars_routing._model_records import GenerationOutput as GenerationOutput
+from mars_routing._model_records import (
+    GenerationOutput as GenerationOutput,
+    TokenLogprob as TokenLogprob,
+    _BuiltPrompt,
+    _HFLoad,
+    _VLLMLoad,
+    _logprob_value,
+)
 from mars_routing.errors import InvalidConfigError
 from mars_routing.execution_config import (
-    PROMPT_POLICIES, build_model_config, validate_inference_resources, validate_model_options,
+    PROMPT_POLICIES as PROMPT_POLICIES,
+    _is_prompt_policy,
+    build_model_config,
+    validate_inference_resources,
+    validate_model_options,
 )
 from mars_routing.helpers.hashing import sha256_text, text_or_json_sha256
 from mars_routing.helpers.model_files import resolve_model_path
@@ -107,7 +118,12 @@ class VLLMModel:
 
         try:
             backend = importlib.import_module("mars_routing._vllm_backend")
-            self._engine, self._SamplingParams = backend.load_engine(config, model_path)
+            loaded = backend.load_engine(config, model_path)
+            if isinstance(loaded, _VLLMLoad):
+                self._engine = loaded.engine
+                self._SamplingParams = loaded.sampling_params
+            else:
+                self._engine, self._SamplingParams = loaded
             self._backend = "vllm"
             logger.info("Model {} loaded successfully via vLLM", config.name)
 
@@ -128,7 +144,13 @@ class VLLMModel:
     def _load_hf(self, config: ModelConfig, model_path: str):
         """Load the explicitly selected Hugging Face backend."""
         backend = importlib.import_module("mars_routing._hf_backend")
-        self._tokenizer, self._hf_model, self._processor = backend.load_model(config, model_path)
+        loaded = backend.load_model(config, model_path)
+        if isinstance(loaded, _HFLoad):
+            self._tokenizer = loaded.tokenizer
+            self._hf_model = loaded.model
+            self._processor = loaded.processor
+        else:
+            self._tokenizer, self._hf_model, self._processor = loaded
         self._backend = "hf"
         logger.info("Model {} loaded via HF Transformers", config.name)
 
@@ -183,13 +205,13 @@ class VLLMModel:
         )
 
         # Build multimodal prompt based on model type
-        prompt, multi_modal_data = self._build_vllm_prompt(image, text)
+        prompt = _BuiltPrompt.from_result(self._build_vllm_prompt(image, text))
 
         t0 = time.perf_counter()
         outputs = self._engine.generate(
             [{
-                "prompt": prompt,
-                "multi_modal_data": multi_modal_data,
+                "prompt": prompt.text,
+                "multi_modal_data": prompt.multi_modal_data,
             }],
             sampling_params=sampling_params,
         )
@@ -201,7 +223,7 @@ class VLLMModel:
         logprobs_data = None
         if return_logprobs and output.logprobs:
             logprobs_data = [
-                [(str(tok), float(getattr(lp, "logprob", lp)))
+                [TokenLogprob(str(tok), float(getattr(lp, "logprob", lp)))
                  for tok, lp in lp_dict.items()]
                 for lp_dict in output.logprobs
             ]
@@ -228,7 +250,7 @@ class VLLMModel:
 
     def _build_vllm_prompt(
         self, image: Image.Image, text: str
-    ) -> tuple[str, dict]:
+    ) -> _BuiltPrompt:
         """Render a single-image chat through the model's own tokenizer.
 
         Image placeholders belong to the model family, not the backend.
@@ -240,7 +262,7 @@ class VLLMModel:
         leaf = self.model_name.rsplit("/", 1)[-1].lower()
         spec = _prompt_spec(leaf)
         policy = self.config.prompt_policy
-        if not isinstance(policy, str) or policy not in PROMPT_POLICIES:
+        if not _is_prompt_policy(policy):
             raise ValueError(f"Unsupported prompt_policy: {policy!r}")
         messages = []
         if policy == "series_2026_09_05":
@@ -265,7 +287,7 @@ class VLLMModel:
             "template_sha256": text_or_json_sha256(template),
             "rendered_sha256": sha256_text(prompt),
         }
-        return prompt, {"image": image}
+        return _BuiltPrompt(text=prompt, multi_modal_data={"image": image})
 
     def get_token_logprobs(
         self, image: Image.Image, text: str, response: str
@@ -280,7 +302,8 @@ class VLLMModel:
         # For proper entropy computation, we need the full logprob
         # distribution. This is a simplified version.
         if output.logprobs:
-            return [lp for _, lp in output.logprobs[0]] if output.logprobs[0] else []
+            first = output.logprobs[0]
+            return [_logprob_value(entry) for entry in first] if first else []
         return []
 
 

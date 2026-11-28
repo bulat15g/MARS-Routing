@@ -6,6 +6,7 @@ import transformers
 from PIL import Image
 
 from mars_routing import models
+from mars_routing._model_records import _BuiltPrompt
 from mars_routing.helpers.hashing import sha256_text
 from mars_routing.helpers.json_io import read_json
 
@@ -19,20 +20,22 @@ def load_local_tokenizer(model_path: Path):
 def check_templates(models_dir: Path, reference_path: Path) -> dict:
     reference = read_json(reference_path)
     results = {}
+    reference_fields = {"model": "own", "series_2026_09_05": "built"}
     for key in ('internvl2.5-4b', 'internvl3.5-8b', 'qwen2.5-vl-7b', 'qwen3-vl-8b'):
         model_path = models_dir / key
         tokenizer = load_local_tokenizer(model_path)
         results[key] = {}
-        for policy, reference_field in (('model', 'own'), ('series_2026_09_05', 'built')):
+        for policy, reference_field in reference_fields.items():
             model = models.VLLMModel.__new__(models.VLLMModel)
             model.config = models.ModelConfig(
                 models.MODEL_REGISTRY[key].name, str(model_path), prompt_policy=policy,
             )
             model.model_name = model.config.name
             model._tokenizer = tokenizer
-            prompt, _ = model._build_vllm_prompt(
+            built = model._build_vllm_prompt(
                 Image.new('RGB', (1, 1)), 'What is shown here?',
             )
+            prompt = _BuiltPrompt.from_result(built).text
             expected = reference[key][reference_field]
             results[key][policy] = {
                 'equal': prompt == expected,

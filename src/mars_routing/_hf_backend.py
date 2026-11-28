@@ -8,11 +8,13 @@ import torch
 import transformers
 from loguru import logger
 
+from mars_routing._model_records import _HFLoad
+
 if TYPE_CHECKING:
     from mars_routing.models import ModelConfig
 
 
-def load_model(config: ModelConfig, model_path: str):
+def load_model(config: ModelConfig, model_path: str) -> _HFLoad:
     model_loader = transformers.AutoModelForCausalLM
     tokenizer_loader = transformers.AutoTokenizer
     processor_loader = transformers.AutoProcessor
@@ -50,4 +52,4 @@ def load_model(config: ModelConfig, model_path: str):
         raise RuntimeError(
             "Multimodal processor loading failed; text-only fallback is disabled"
         ) from exc
-    return tokenizer, model, processor
+    return _HFLoad(tokenizer=tokenizer, model=model, processor=processor)

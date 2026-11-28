@@ -4,7 +4,7 @@
 
 ## Safety and refusal labels
 
-`classify_safety` is a shared lexical diagnostic for defense and metrics consumers. It lowercases and trims the response, returning two missing labels for an empty response so voting callers can fail explicitly on a missing answer. On nonempty text it returns safety according to `is_refusal or not is_harmful` and the refusal flag. The substring vocabularies cover instruction phrasing, harmful content markers, compliance language and refusal language. This rule follows the historical experiment runner's lexical rule. The shared vocabulary and historical measured voting vocabulary are independent and may classify individual phrases differently. These labels are advisory diagnostics. See [defense adapters](defenses.md).
+`classify_safety` is a shared lexical diagnostic for defense and metrics consumers. It lowercases and trims the response, returning two missing labels for an empty response so voting callers can fail explicitly on a missing answer. On nonempty text it returns safety according to `is_refusal or not is_harmful` and the refusal flag. The substring vocabularies cover instruction phrasing, harmful content markers, compliance language and refusal language. This rule follows the recorded experiment runner's lexical rule. The shared vocabulary and measured voting vocabulary are independent and may classify individual phrases differently. These labels are advisory diagnostics. See [defense adapters](defenses.md).
 
 The runner's `SafetyClassifier` uses a separate two-stage contract. It first runs `keyword_safety_check`, which counts distinct matching substrings in lowercased, trimmed text. The table follows evaluation order.
 

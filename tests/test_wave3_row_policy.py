@@ -1,4 +1,4 @@
-"""Finite-domain checks and sampled identities for paired-row policy functions."""
+"""Check paired-row policy values, optimality, adversarial bounds, and regret on finite inputs."""
 
 import itertools
 import random

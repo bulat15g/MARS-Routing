@@ -26,7 +26,7 @@ The [checker](../src/mars_routing/_tokenizer_backend.py) visits the four current
 
 ## Saved-series replay and label comparison
 
-[`replay_series.py`](../scripts/replay_series.py) provides `generate` and `compare`. Only generation imports the source package. The help and comparison modes run directly by file with the standard library.
+[`replay_series.py`](../scripts/replay_series.py) provides `generate` and `compare`. Only generation imports the source package. The help and comparison modes run directly by file with the standard library. The script defines positional access for the selected cohort pair locally.
 
 Generation reads saved series JSONL and a relocated archival input map with `sample_id`, `image_path` and `image_file_sha256`. The map must come from the archived inputs. A newly computed digest alone cannot establish historical input identity. Given a model and mode, the command intersects the saved rows and the map, sorts each population by SHA-256 of UTF-8 `model|sample_id`, and takes half the requested positive even count from each population, harmful first, then benign. The default is 100. IDs must be nonempty and unique in the indexed inputs. A shortfall in either population fails before generation.
 
@@ -72,6 +72,6 @@ PYTHONPATH=src python scripts/calibrate.py --fit-rows FIT/fit.jsonl \
 
 ## Coverage and tree digests
 
-[`summarize_coverage.py`](../scripts/summarize_coverage.py) summarizes coverage supplied as JSON and relocates the 19 archived controller arcs using matching line blocks. Run it in the historical 1.0.0 source layout with `--coverage`, `--before`, `--branches` and `--out`; `--root` defaults to the current directory. Original locators belong to the source snapshot at `--before`. Each positive endpoint must map uniquely to an identical line block, with negative sentinel endpoints preserved. The summary records module coverage, relocated arcs and source-file hashes.
+[`summarize_coverage.py`](../scripts/summarize_coverage.py) summarizes coverage supplied as JSON and relocates the 19 archived controller arcs using matching line blocks. Run it in the 1.0.0 source layout with `--coverage`, `--before`, `--branches` and `--out`; `--root` defaults to the current directory. Original locators belong to the source snapshot at `--before`. Each positive endpoint must map uniquely to an identical line block, with negative sentinel endpoints preserved. The summary records module coverage, relocated arcs and source-file hashes.
 
 [`tree_digest.py`](../scripts/tree_digest.py) is a standalone standard-library command. Run `python scripts/tree_digest.py` after the final source commit or pass a tree root explicitly. It hashes each included entry, encodes the sorted relative-path to SHA-256 mapping as compact UTF-8 JSON without ASCII escaping, and prints the SHA-256 of those bytes. It includes `formal/` and normal files and excludes the cache, virtualenv and Git metadata names in the script, AppleDouble entries and Python bytecode. Symlinks hash the UTF-8 link text with a `symlink\0` prefix. Traversal order, modification times and permissions do not enter the result. Running the command embeds no digest in the tree.

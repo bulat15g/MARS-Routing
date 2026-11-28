@@ -1,3 +1,5 @@
+"""Check route-to-defense mappings, budget errors, and response verdicts through the factory."""
+
 import unittest
 
 from mars_routing import routing as _routing_example

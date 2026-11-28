@@ -1,6 +1,6 @@
 # Runtime configuration
 
-Use [`configs/base.yaml`](../configs/base.yaml) as an example for `ExperimentRunner`. The runner parses YAML through [`mars_routing.yaml_io.read_yaml`](../src/mars_routing/yaml_io.py) and validates it with [`ExecutionConfig`](../src/mars_routing/execution_config.py). The isolated parser uses PyYAML's `safe_load`. File-based settings need the optional YAML dependency. The same YAML files ship as package data under `mars_routing.configs`.
+Use [`configs/base.yaml`](../configs/base.yaml) as an example for `ExperimentRunner`. The runner parses YAML through [`mars_routing.helpers.yaml_io.read_yaml`](../src/mars_routing/helpers/yaml_io.py) and validates it with [`ExecutionConfig`](../src/mars_routing/execution_config.py). The isolated parser uses PyYAML's `safe_load`. File-based settings need the optional YAML dependency. The same YAML files ship as package data under `mars_routing.configs`.
 
 ## Experiment and benchmark settings
 
@@ -19,7 +19,7 @@ To inspect the settings without initializing a model, run this from the checkout
 
 ```python
 from mars_routing.execution_config import ExecutionConfig
-from mars_routing.yaml_io import read_yaml
+from mars_routing.helpers.yaml_io import read_yaml
 
 settings = ExecutionConfig.from_mapping(read_yaml("configs/base.yaml"))
 print(list(settings.benchmarks.named), settings.experiment.seeds)
@@ -37,4 +37,4 @@ The runner accepts `adapter_implementation: measured` or `faithful`. An explicit
 
 The YAML settings recognize `defense_params.rapguard` (`rationale_template`, `self_check_prompt` and `max_retries`, default two), `defense_params.adashield.mode` (default `static`), and `defense_params.smoothvlm` (`num_samples`, `mask_prob`, `patch_size`, defaults 10, 0.3 and 16). These sections are parsed and recorded for checkpoint identity. In `run_single` the pipeline builder receives the selected implementation and explicit `defense_overrides`. The YAML sections are not passed through as those overrides. Adapter override settings also include `adashield_mode`, `entropy_threshold` (0.65), `consistency_samples` (5) and `consistency_temperature` (0.7).
 
-[`load_defense_templates`](../src/mars_routing/template_config.py) reads [the archived catalogue](../configs/defense_templates.yaml) as typed metadata. It requires the complete D0–D7 catalogue, a nonempty description, an ordered list of distinct supported component names, a boolean support flag and optional blocked reason per entry. The execution section requires `model_first`, a boolean `baseline_first` and positive integer `checkpoint_frequency`. The runtime reads active support from the defense registry. The catalogue's historical flags and execution fields describe the archive.
+[`load_defense_templates`](../src/mars_routing/template_config.py) reads [the archived catalogue](../configs/defense_templates.yaml) as typed metadata. It requires the complete D0–D7 catalogue, a nonempty description, an ordered list of distinct supported component names, a boolean support flag and optional blocked reason per entry. The execution section requires `model_first`, a boolean `baseline_first` and positive integer `checkpoint_frequency`. The runtime reads active support from the defense registry. The catalogue's flags and execution fields describe the archived configuration.

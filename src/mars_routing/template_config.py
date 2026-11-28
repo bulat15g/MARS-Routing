@@ -6,8 +6,8 @@ from os import PathLike
 from mars_routing.errors import InvalidConfigError
 from mars_routing.execution_config import DefenseSettings
 from mars_routing.helpers.validation import string_keyed_mapping as _section
+from mars_routing.helpers.yaml_io import read_yaml as _read_yaml
 from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
-from mars_routing.yaml_io import read_yaml
 
 
 _COMPONENT_NAMES = frozenset({"adashield", "rapguard", "smoothvlm"})
@@ -90,4 +90,4 @@ class DefenseTemplatesConfig:
 
 def load_defense_templates(path: str | PathLike[str]) -> DefenseTemplatesConfig:
     """Read archived defense metadata from YAML. See docs/configuration.md#defense-settings-and-catalogue."""
-    return DefenseTemplatesConfig.from_mapping(read_yaml(path))
+    return DefenseTemplatesConfig.from_mapping(_read_yaml(path))

@@ -1,4 +1,4 @@
-"""Exhaustive finite examples and independent direct sums for table design."""
+"""Compare table objectives and worst-case values with independent finite enumeration."""
 
 import copy
 import itertools

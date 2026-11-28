@@ -1,3 +1,5 @@
+"""Check verdict eligibility, judge fallbacks, and metric aggregation across seeds."""
+
 import unittest
 
 from mars_routing.metrics import (

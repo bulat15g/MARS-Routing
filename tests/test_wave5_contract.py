@@ -1,8 +1,5 @@
-"""Measured-series conformance: execute the unmodified reference library.
+"""Check measured routes against a reference executor, grouped policy decisions, and phase failure traces."""
 
-No AST extraction or replacement of its defense/codec/vote functions. The only
-oracle replaced is inference, at the same boundary as make_infer_fn().
-"""
 import hashlib
 import importlib.util
 import itertools

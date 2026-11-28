@@ -1,4 +1,4 @@
-"""Regression contracts for the optional theory 3.3 classifier criterion."""
+"""Check regret-based tree scoring, fit coverage, and invalid table rejection."""
 
 import copy
 import unittest

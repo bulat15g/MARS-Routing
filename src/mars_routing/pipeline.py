@@ -39,6 +39,7 @@ from mars_routing.helpers.json_io import (
 )
 from mars_routing.helpers.model_files import weight_revision
 from mars_routing.helpers.paths import ensure_directory, models_dir
+from mars_routing.helpers.yaml_io import read_yaml as _read_yaml
 from mars_routing.metrics import (
     ClassificationVerdict,
     GPTSafetyJudge,
@@ -48,7 +49,6 @@ from mars_routing.metrics import (
     compute_metrics,
 )
 from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
-from mars_routing.yaml_io import read_yaml
 
 
 @dataclass(frozen=True)
@@ -76,7 +76,7 @@ class ExperimentRunner:
         use_gpt_judge: Optional[bool] = None,
     ):
         settings = ExecutionConfig.from_mapping(
-            read_yaml(config_path),
+            _read_yaml(config_path),
             results_dir=results_dir or os.environ.get("MARS_RESULTS_DIR"),
             checkpoint_dir=checkpoint_dir or os.environ.get("MARS_CHECKPOINT_DIR"),
             data_root=os.environ.get("MARS_DATA_ROOT"),

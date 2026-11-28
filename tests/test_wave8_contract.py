@@ -1,4 +1,4 @@
-"""Defaults must not make an unvalidated deployment decision."""
+"""Check explicit policy and holdout requirements, series validation, and weight provenance."""
 
 import hashlib
 import inspect
@@ -87,29 +87,44 @@ def rehash_series(value):
 @pytest.mark.parametrize('damage', ['schema', 'json', 'hash', 'thresholds', 'table', 'route'])
 def test_series_negative_configuration(damage):
     value = load_series_policy(DEFAULT_SERIES_POLICY)
-    if damage == 'schema': value['schema_version'] = 2
-    elif damage == 'json': value['extra'] = float('nan')
-    elif damage == 'hash': value['policy_sha256'] = '0' * 64
-    elif damage == 'thresholds': value['thresholds'] = {}; rehash_series(value)
-    elif damage == 'table': value['routing_table'] = {}; rehash_series(value)
-    else: value['routing_table']['clean|medium'] = 'invalid'; rehash_series(value)
-    with pytest.raises(InvalidConfigError): validate_series_policy(value)
+    if damage == 'schema':
+        value['schema_version'] = 2
+    elif damage == 'json':
+        value['extra'] = float('nan')
+    elif damage == 'hash':
+        value['policy_sha256'] = '0' * 64
+    elif damage == 'thresholds':
+        value['thresholds'] = {}
+        rehash_series(value)
+    elif damage == 'table':
+        value['routing_table'] = {}
+        rehash_series(value)
+    else:
+        value['routing_table']['clean|medium'] = 'invalid'
+        rehash_series(value)
+    with pytest.raises(InvalidConfigError):
+        validate_series_policy(value)
 
 
 def test_series_loader_and_runtime_errors(tmp_path):
     for path in [tmp_path/'missing', tmp_path/'bad.json']:
-        if path.name == 'bad.json': path.write_text('{')
-        with pytest.raises(InvalidConfigError): load_series_policy(path)
+        if path.name == 'bad.json':
+            path.write_text('{')
+        with pytest.raises(InvalidConfigError):
+            load_series_policy(path)
     policy = load_series_policy(DEFAULT_SERIES_POLICY)
     for image in [None, Image.new('L', (32, 32))]:
-        with pytest.raises(InvalidInputError): route_series(image, policy=policy, model_tier='medium')
+        with pytest.raises(InvalidInputError):
+            route_series(image, policy=policy, model_tier='medium')
     with pytest.raises(InvalidProfileError):
         route_series(Image.new('RGB', (32, 32)), 'other', policy)
-    model = MockModel(); model.config = SimpleNamespace(prompt_policy='model')
+    model = MockModel()
+    model.config = SimpleNamespace(prompt_policy='model')
     with pytest.raises(InvalidConfigError):
         run_series(Image.new('RGB', (32, 32)), 'q', model, policy=policy, model_tier='medium')
     model.config.prompt_policy = 'series_2026_09_05'
-    def fail(*args, **kwargs): raise RuntimeError('test generation failure')
+    def fail(*args, **kwargs):
+        raise RuntimeError('test generation failure')
     model.generate = fail
     with pytest.raises(GenerationError) as error:
         run_series(Image.new('RGB', (32, 32)), 'q', model, policy=policy, model_tier='medium')
@@ -119,7 +134,8 @@ def test_series_loader_and_runtime_errors(tmp_path):
 def test_weight_revision_metadata(tmp_path):
     assert weight_revision({'revision': 'r1'}) == {'value': 'r1', 'source': 'revision'}
     assert weight_revision({})['value'] is None
-    snapshot = tmp_path/'snapshots'/'abc123'; snapshot.mkdir(parents=True)
+    snapshot = tmp_path/'snapshots'/'abc123'
+    snapshot.mkdir(parents=True)
     assert weight_revision({'local_path': str(snapshot)})['value'] == 'abc123'
     (tmp_path/'config.json').write_text('{"_commit_hash":"r2"}')
     assert weight_revision({'local_path': str(tmp_path)})['value'] == 'r2'

@@ -1,4 +1,5 @@
-"""Regression contracts for the second independent code critique (CPU mocks)."""
+"""Check classifier inputs, judge caching, and defense request order and evidence."""
+
 from mars_routing import routing as _routing_example
 
 import hashlib

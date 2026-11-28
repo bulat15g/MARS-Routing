@@ -1,4 +1,4 @@
-"""Frozen policy interpreter and real defense-factory contracts."""
+"""Check saved tree validation, routing traces, and execution through the defense factory."""
 
 import copy
 import unittest

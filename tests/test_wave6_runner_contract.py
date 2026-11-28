@@ -1,8 +1,5 @@
-"""Runner boundary tests for SPEC M5.2/M5.4 and checkpoint provenance.
+"""Check runner options, sample seeds, checkpoint provenance, and saved metric summaries."""
 
-The runner's I/O contract is checked through saved JSON and oracle calls.
-Scientific outcomes and the inference backend are outside these CPU fixtures.
-"""
 import json
 from pathlib import Path
 from types import SimpleNamespace

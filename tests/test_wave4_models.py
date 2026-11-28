@@ -1,4 +1,4 @@
-"""Prompt and executor contracts; no weights, torch or vLLM required."""
+"""Check native and series prompt templates, prompt metadata, and execution through substitute engines."""
 
 import hashlib
 from pathlib import Path

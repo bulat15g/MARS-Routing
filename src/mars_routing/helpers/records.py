@@ -5,7 +5,7 @@ from typing import Any, ClassVar
 
 
 class PositionalRecord(Sequence[Any]):
-    """Expose earlier positional operations on a dataclass result. See docs/architecture.md#result-records."""
+    """Use named fields in new code. Positional access supports code and tests written for 1.0.0."""
 
     __slots__ = ()
     __match_args__: ClassVar[tuple[str, ...]]

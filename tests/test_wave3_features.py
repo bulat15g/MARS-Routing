@@ -1,4 +1,5 @@
-"""Synthetic examples for theory 9; these are not universal proofs."""
+"""Check image-feature bounds and invariances on synthetic arrays."""
+
 from mars_routing import routing as _routing_example
 
 import math

@@ -1,17 +1,4 @@
-"""
-SmoothVLM aggregation contract, and its parity with the experiment runner.
-
-The reference aggregation function implements the vote
-convention: one complete group of exactly N copies,
-majority decided on the keyword `is_safe` label, and a real lowest-index
-candidate of the majority class returned verbatim. This module pins the
-reference-snapshot aggregation against it on a shared fixture.
-
-The parity half reads the exact aggregation functions and keyword constants
-from the archive via AST; it does not import or execute GPU entry points.
-It skips when the reference source is absent. Point `$MARS_AGGREGATION_SOURCE`
-at the authorized source file to enable it; no changes to that copy are needed.
-"""
+"""Check SmoothVLM voting and pipeline wiring, including parity against reference aggregation logic."""
 
 import ast
 import os

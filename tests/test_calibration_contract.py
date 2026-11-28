@@ -1,4 +1,4 @@
-"""Fit-only grouping, selection, and sklearn/JSON traversal parity."""
+"""Check fit export validation, grouped selection, and fitted-tree traversal parity."""
 
 import copy
 import hashlib

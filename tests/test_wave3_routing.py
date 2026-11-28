@@ -1,4 +1,4 @@
-"""Assigned execution and the historical file-path import contract."""
+"""Check assigned and covering routes, budget limits, and loading the router by file path."""
 
 from mars_routing import routing as _routing_example
 

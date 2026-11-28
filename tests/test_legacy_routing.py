@@ -1,8 +1,4 @@
-"""Optional comparison with the pre-edit snapshot and saved September features.
-
-Set MARS_BEFORE_SRC and MARS_COMPAT_INPUTS on the CPU test host. No images,
-responses, model weights, or experiment code are needed from the archive.
-"""
+"""Compare routing and selection with reference source and saved feature, policy, and trace inputs."""
 
 from mars_routing import routing as _routing_example
 

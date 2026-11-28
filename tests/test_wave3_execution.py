@@ -1,4 +1,4 @@
-"""Regression and finite permutation contracts for the execution layer (CPU mocks)."""
+"""Check defense prompts, votes and seeds, and checkpoint identity, resume, and recovery."""
 
 import hashlib
 import json

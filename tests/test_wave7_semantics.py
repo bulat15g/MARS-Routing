@@ -1,8 +1,5 @@
-"""Independent trace conformance, finite domains recorded in SPEC.md.
+"""Compare route selection and defense execution traces against an independent interpreter over finite domains."""
 
-Run from repository root: python -m pytest -s -q .../test_wave7_semantics.py
-No external experiment installation, model weights, or network is required.
-"""
 import ast
 from itertools import permutations, product
 import logging

@@ -1,4 +1,5 @@
-"""CPU contracts of the owner-run replay's cohort and label comparison gates."""
+"""Check balanced replay cohort selection and agreement on resolved and unresolved labels."""
+
 import importlib.util
 from pathlib import Path
 import unittest

@@ -94,6 +94,8 @@ historical Lean model.
 | Offline fitting and policy evaluation | `calibration`, `policy_tables`, `policy_decision` |
 | File and format boundaries | `helpers`, `_pipeline_storage` |
 
+Modules named `_*.py` are internal. Use the public import paths without a leading underscore.
+
 Start with the architecture and routing guides, then follow the links for the
 part of the package you plan to use.
 
@@ -109,26 +111,17 @@ loaded when their features are used. The extras below can be installed from the
 source directory with `python -m pip install '.[yaml]'`, replacing `yaml` as
 needed.
 
-- `yaml` adds PyYAML for file-based configuration. In the checkout,
-  `mars_routing.pipeline.ExperimentRunner` reads `configs/base.yaml`.
-  `mars_routing.template_config.load_defense_templates("configs/defense_templates.yaml")`
-  reads the archival catalogue into a typed record. Its support flags describe
-  that archive. The current runtime builds defenses from the registry in
-  `mars_routing.defenses`. For an installed package, both bundled YAML files
-  are next to `DEFAULT_SERIES_POLICY`.
-- `calibration` adds scikit-learn for offline tree fitting. Use
-  `scripts/calibrate.py` with explicit fit inputs and a fitting config such as
-  `configs/calibration_example.json`. The resulting `policy.json` is what
-  `load_tree_policy` reads.
-- `inference` supplies the model stack and the OpenAI client for the optional
-  remote judge. Model loading uses the configured vLLM or Hugging Face backend
-  and defaults to local bfloat16 weights with download and fallback disabled.
-  Supply licensed weights and compatible hardware separately. The tokenizer-only
-  template check needs Transformers and local tokenizer files. The OpenAI SDK
-  is used when the configured judge makes a remote request.
-- `coco` supplies the optional BLEU and CIDEr scorers. These metrics report
-  unavailable when their backend cannot be imported.
-- `test` supplies pytest, PyYAML and scikit-learn for CPU contract tests.
+| Extra | Use it for | Installs |
+|---|---|---|
+| `yaml` | File-based settings and the archived defense catalogue | PyYAML |
+| `calibration` | Offline tree fitting and export to `policy.json` | scikit-learn |
+| `inference` | vLLM or Hugging Face inference, tokenizer checks and the optional remote judge | torch, torchvision, transformers, accelerate, vllm, huggingface-hub, qwen-vl-utils, openai, PyYAML |
+| `coco` | BLEU and CIDEr scoring | pycocoevalcap |
+| `test` | CPU contract tests | pytest, PyYAML, scikit-learn |
+
+Model loading defaults to local bfloat16 weights with download and fallback
+disabled. Supply licensed weights and compatible hardware separately. The
+tokenizer-only check uses local tokenizer files.
 
 From the checkout, use `PYTHONPATH=src python -m scripts.calibrate --help` to
 see the fit arguments. With the package installed, run
@@ -150,6 +143,7 @@ The GitHub Actions workflow defines separate steps for the installed-wheel
 smoke test outside the checkout and the checkout CPU suite with
 `PYTHONPATH=src` on Python 3.10 and 3.12. Archive-backed checks require the
 external inputs described in [PROVENANCE.md](PROVENANCE.md).
+See the [test guide](tests/README.md) for a reading order and per-file inputs.
 
 The published CPU counts, Lean comparison, recorded-trace audit and coverage
 refer to the 1.0.0 reference snapshot. The mutation results refer to earlier

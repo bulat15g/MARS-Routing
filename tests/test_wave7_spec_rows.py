@@ -1,4 +1,5 @@
-"""Examples for specification rows outside the standard D0–D7 domain."""
+"""Check malformed defense hooks, selection errors before inference, and complete public execution traces."""
+
 from PIL import Image
 import pytest
 

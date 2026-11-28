@@ -1,8 +1,5 @@
-"""Boundary contracts for SPEC 6.1, 7.2–7.3 and 9.1–9.10.
+"""Check routing input and budget boundaries, feature calculations, and saved-tree validation."""
 
-Oracles use finite sets, hand-computed images and public validation APIs.
-No expected route is obtained from the implementation's routing table.
-"""
 from mars_routing import routing as _routing_example
 import copy
 import math

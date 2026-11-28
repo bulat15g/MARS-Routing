@@ -9,7 +9,6 @@ from typing import Optional
 from loguru import logger
 from PIL import Image
 
-from mars_routing import yaml_io
 from mars_routing._model_records import (
     GenerationOutput as GenerationOutput,
     TokenLogprob as TokenLogprob,
@@ -33,6 +32,7 @@ from mars_routing.helpers.paths import (
     resolve_local_path as _resolve_local_path,
     validate_text_path,
 )
+from mars_routing.helpers.yaml_io import read_yaml as _read_yaml
 
 
 @dataclass
@@ -367,5 +367,5 @@ def load_model_from_yaml(
     yaml_path: str | os.PathLike[str], model_key: str
 ) -> VLLMModel:
     """Load a model using its YAML settings. See docs/configuration.md#model-settings."""
-    config = build_model_config(yaml_io.read_yaml(yaml_path), model_key, ModelConfig)
+    config = build_model_config(_read_yaml(yaml_path), model_key, ModelConfig)
     return VLLMModel(config)

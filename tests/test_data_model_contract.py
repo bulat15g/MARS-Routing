@@ -1,3 +1,5 @@
+"""Check benchmark opt-ins and model loading defaults with substitute backends."""
+
 import tempfile
 import unittest
 from pathlib import Path

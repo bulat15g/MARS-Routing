@@ -1,4 +1,4 @@
-"""Finite exhaustive contracts for coverage, budgets, and saved configurations."""
+"""Check route coverage, budgeted selection, and execution from saved routing tables."""
 
 from mars_routing import routing as _routing_example
 

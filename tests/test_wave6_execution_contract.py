@@ -1,7 +1,5 @@
-"""Public factory/execution observations from SPEC 8.1 and M5.1–M5.4.
+"""Check measured and faithful defense calls, response aggregation, and verdicts at the factory boundary."""
 
-Inference is a deterministic CPU oracle; no model, download or judge API.
-"""
 import math
 
 import numpy as np

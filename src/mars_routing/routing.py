@@ -1,4 +1,6 @@
 """Classify images, profile models, and select factory routes.
+
+Routing records are defined in mars_routing._routing_records and re-exported here.
 See docs/routing.md#image-features.
 """
 

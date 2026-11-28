@@ -38,7 +38,7 @@ Compute all four features before applying the rules. With zero complete blocks, 
 3. `clean` if both edge ratio and coefficient of variation are strictly below their clean cutoffs.
 4. `unknown` if none of the rules match.
 
-Equality fails the corresponding strict comparison. Valid images with zero complete blocks still supply features to a saved tree, which follows its own leaves. The [specification](../SPEC.md) records a historical compatibility comparison on 12,138 synthetic image representations. The intentional zero-block threshold change affected 4,746 labels in that comparison and preserved the feature values. Saved-tree predictions matched on the sampled synthetic traces and on 2,829 saved feature rows.
+Equality fails the corresponding strict comparison. Valid images with zero complete blocks still supply features to a saved tree, which follows its own leaves. The [specification](../SPEC.md) records a comparison with the reference classifier on 12,138 synthetic image representations. The intentional zero-block threshold change affected 4,746 labels in that comparison and preserved the feature values. Saved-tree predictions matched on the sampled synthetic traces and on 2,829 saved feature rows.
 
 ## Model profiling
 
@@ -87,7 +87,7 @@ A complete runtime table has exactly twelve cells. `route` accepts a mapping key
 
 Every clean cell uses D0. The unknown row is a design fallback. Its adapter membership alone gives no evidence of a utility gain.
 
-`BlockVariance` exposes `cv` and `mean_var`. `AttackClassification` exposes `attack_type` and the feature dictionary. `AdaptiveRoute` adds the route and model tier, and `SavedRoute` contains the route and its trace. These named results support the historical positional interface in these orders: `(cv, mean_var)`, `(attack_type, features)`, `(route, attack_type, model_tier, features)`, and `(route, trace)`. It includes iteration, indexing, slicing, length, tuple equality, and hashing when the fields are hashable. Consumers that coerce a classifier or saved-route result also accept its historical pair.
+`BlockVariance` exposes `cv` and `mean_var`. `AttackClassification` exposes `attack_type` and the feature dictionary. `AdaptiveRoute` adds the route and model tier, and `SavedRoute` contains the route and its trace. See [result records](architecture.md#result-records) for positional access in code written for 1.0.0.
 
 ## Assigned and covering modes
 

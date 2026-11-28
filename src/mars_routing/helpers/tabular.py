@@ -17,7 +17,7 @@ def read_csv_rows(path: Path) -> list[dict[str, str]]:
 
 
 @dataclass(frozen=True)
-class _DemoResult:
+class DemoResult:
     sample_id: str
     ground_truth: str
     fixture_attack_label: str
@@ -27,7 +27,7 @@ class _DemoResult:
     features: dict[str, float]
 
 
-def _results_dir() -> Path:
+def demo_results_dir() -> Path:
     return Path(os.environ.get("MARS_RESULTS_DIR", "./results"))
 
 
@@ -41,7 +41,7 @@ def print_sample_count(count: int) -> None:
     print(f"Mock samples available: {count}")
 
 
-def print_sample(record: _DemoResult) -> None:
+def print_sample(record: DemoResult) -> None:
     print(
         f"  sample={record.sample_id:>3s}  "
         f"fixture={record.fixture_attack_label:<14s}  "
@@ -51,7 +51,7 @@ def print_sample(record: _DemoResult) -> None:
     )
 
 
-def save_results(directory: Path, out_records: list[_DemoResult]) -> None:
+def save_results(directory: Path, out_records: list[DemoResult]) -> None:
     out_dir = ensure_directory(directory)
     out_file = out_dir / "demo_results.json"
     write_json(out_file, [asdict(record) for record in out_records], indent=2)

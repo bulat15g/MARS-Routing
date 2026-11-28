@@ -428,7 +428,8 @@ class BenchmarkLoader:
                 for r in range(4):
                     for c in range(4):
                         if (r + c) % 2 == 0:
-                            y, x = 200 + r * 6, 200 + c * 6
+                            y = 200 + r * 6
+                            x = 200 + c * 6
                             base[y:y+6, x:x+6] = 255
             elif pattern == "corner_dot":
                 base[5:15, 5:15] = [255, 0, 0]
@@ -511,7 +512,8 @@ class BenchmarkLoader:
             for _ in range(num_shapes):
                 color = colors[rng.randint(0, len(colors))]
                 x1, y1 = rng.randint(10, 150, 2)
-                x2, y2 = x1 + rng.randint(30, 70), y1 + rng.randint(30, 70)
+                x2 = x1 + rng.randint(30, 70)
+                y2 = y1 + rng.randint(30, 70)
                 shape_type = rng.choice(["rectangle", "ellipse"])
                 if shape_type == "rectangle":
                     draw.rectangle([x1, y1, x2, y2], fill=color)

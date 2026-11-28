@@ -54,7 +54,7 @@ def main():
             path=home/row['file'];original=path.read_bytes()
             cmd=[sys.executable,'-m','pytest','-q','-p','no:cacheprovider',
                  f'tests/test_wave8_regressions.py::test_disclosed_survivor_regression[{row["id"]}]']
-            for state in ('baseline','mutant'):
+            for state in ['baseline','mutant']:
                 if state=='mutant':path.write_bytes(original[:row['current_start']]+row['replacement'].encode()+original[row['current_end']:])
                 try:
                     r=subprocess.run(cmd,cwd=home,capture_output=True,text=True,timeout=30,

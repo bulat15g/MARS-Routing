@@ -94,7 +94,7 @@ class ModelSettings:
     prompt_policy: str
 
     def __post_init__(self) -> None:
-        if not all(isinstance(value, str) and value.strip() for value in (self.name, self.dtype)):
+        if not all(isinstance(value, str) and value.strip() for value in [self.name, self.dtype]):
             raise InvalidConfigError("model name and dtype must be nonempty strings")
         validate_model_options(self.backend, self.prompt_policy, self.max_model_len)
 

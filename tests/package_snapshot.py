@@ -83,7 +83,9 @@ def main():
     with tarfile.open(fileobj=stream, mode="w", format=tarfile.USTAR_FORMAT) as archive:
         for name, data in sorted(files.items()):
             info = tarfile.TarInfo(name)
-            info.size, info.mode, info.mtime = len(data), 0o644, 0
+            info.size = len(data)
+            info.mode = 0o644
+            info.mtime = 0
             archive.addfile(info, io.BytesIO(data))
     compressed = gzip.compress(stream.getvalue(), mtime=0)
     archive_path.write_bytes(compressed)

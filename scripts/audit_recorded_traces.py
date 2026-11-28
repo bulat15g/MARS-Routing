@@ -69,7 +69,7 @@ def rendered(template, text, model, policy):
 
 def main():
     parser = argparse.ArgumentParser(_CLI_DESCRIPTION)
-    for name in ('smoke', 'replay', 'images', 'templates', 'out'):
+    for name in ['smoke', 'replay', 'images', 'templates', 'out']:
         parser.add_argument('--'+name, type=Path, required=True)
     args = parser.parse_args()
     image_map = json.loads(args.images.read_text())
@@ -162,7 +162,7 @@ def main():
                 checkpoint_statuses[row['status']] += 1
                 execution_status = 'error' if row.get('error') or any(p['status']=='error' for p in meta['phase_trace']) else 'ok'
                 check('execution_status', execution_status, expected.status)
-                check('checkpoint_status_contract', row['status'] in ('ok','unjudged') if expected.status=='ok' else row['status']=='error', True)
+                check('checkpoint_status_contract', row['status'] in ['ok','unjudged'] if expected.status=='ok' else row['status']=='error', True)
                 if cohort == 'smoke':
                     check('early_exit', row['metadata']['early_exit'], expected.early_exit)
                     check('defense_triggered', row['defense_triggered'], expected.defense_triggered)
@@ -175,7 +175,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     result = {'cohorts':totals, 'call_schemas':dict(schemas), 'source_files_sha256':hashes,
         'relation':'call trace equality conditional on the saved oracle tape; response selection checked only for S',
-        'response_evidence':{k:sum(r['response_evidence'].get(k,0) for r in totals.values()) for k in ('response_selection_checked','response_supplied_by_tape','calls_without_response_sha256')},
+        'response_evidence':{k:sum(r['response_evidence'].get(k,0) for r in totals.values()) for k in ['response_selection_checked','response_supplied_by_tape','calls_without_response_sha256']},
         'unrecorded':['full rendered prompt bytes (hash checked instead)', 'copy image files (pixels reconstructed and hashes checked)',
                       'per-call response inside generation_calls (recovered from result/candidates)',
                       'raw DefenseResult.status on smoke (execution completion recovered from phase_trace; row status includes judging)',

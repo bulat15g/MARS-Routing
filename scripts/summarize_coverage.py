@@ -13,7 +13,7 @@ relocated arc is counted only when both endpoints lie on identical line blocks.
 
 def main():
     p=argparse.ArgumentParser(_CLI_DESCRIPTION)
-    for name in ('coverage','before','branches','out'):p.add_argument('--'+name,type=Path,required=True)
+    for name in ['coverage','before','branches','out']:p.add_argument('--'+name,type=Path,required=True)
     p.add_argument('--root',type=Path,default=Path.cwd())
     a=p.parse_args(); cov=json.loads(a.coverage.read_text())
     historical_layout = Path('software') / 'mars'

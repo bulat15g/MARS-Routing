@@ -24,7 +24,7 @@ def resolve_model_path(config) -> str:
 
 def weight_revision(model_config):
     """Return a declared or locally recorded revision. See docs/execution.md#checkpoint-identity."""
-    for key in ("weights_revision", "revision"):
+    for key in ["weights_revision", "revision"]:
         if model_config.get(key):
             return {"value": str(model_config[key]), "source": key}
     local = model_config.get("local_path")

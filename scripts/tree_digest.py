@@ -21,7 +21,7 @@ def tree_digest(root):
     files = {}
     for path in sorted(root.rglob('*')):
         relative = path.relative_to(root)
-        if CACHE.intersection(relative.parts) or path.name.startswith('._') or path.suffix in ('.pyc', '.pyo'):
+        if CACHE.intersection(relative.parts) or path.name.startswith('._') or path.suffix in ['.pyc', '.pyo']:
             continue
         if path.is_symlink():
             data = b'symlink\0' + str(path.readlink()).encode('utf-8')

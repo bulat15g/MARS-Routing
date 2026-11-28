@@ -20,7 +20,7 @@ def rows(path): return [json.loads(s) for s in path.read_text().splitlines() if 
 
 def main():
     p=argparse.ArgumentParser(_CLI_DESCRIPTION)
-    for name in ('smoke','replay','series-inputs','data-root','out'): p.add_argument('--'+name,type=Path,required=True)
+    for name in ['smoke','replay','series-inputs','data-root','out']: p.add_argument('--'+name,type=Path,required=True)
     p.add_argument('--image-root', action='append', type=Path, default=[],
                    help='additional allowed root for image paths in the input maps')
     a=p.parse_args()

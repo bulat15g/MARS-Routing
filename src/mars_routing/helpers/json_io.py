@@ -5,6 +5,7 @@ import os
 import re
 import tempfile
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -97,6 +98,12 @@ def append_jsonl(path, value):
         _sync(stream)
 
 
+@dataclass(frozen=True, slots=True)
+class _CompleteLine:
+    number: int
+    data: bytes
+
+
 def _complete_lines(stream, on_incomplete_tail):
     line_number = 0
     while True:
@@ -112,12 +119,12 @@ def _complete_lines(stream, on_incomplete_tail):
             stream.truncate(record_start)
             _sync(stream)
             break
-        yield line_number, line
+        yield _CompleteLine(line_number, line)
 
 
 @contextmanager
 def recoverable_jsonl(path, on_incomplete_tail):
-    """Yield complete binary lines, truncating an unterminated tail on reaching it."""
+    """Yield numbered binary lines, truncating an unterminated tail on reaching it."""
     with open(path, "rb+") as stream:
         yield _complete_lines(stream, on_incomplete_tail)
 

@@ -6,12 +6,15 @@ from pathlib import Path
 
 from loguru import logger
 
-from mars_routing._metric_records import SampleResult
+from mars_routing._metric_records import SampleResult, SampleStatus
 from mars_routing.helpers.formatting import seeded_file_stem
 from mars_routing.helpers.json_io import (
     append_jsonl, atomic_write_json, json_comparable, read_json, recoverable_jsonl,
 )
 from mars_routing.helpers.paths import ensure_directory
+
+
+_CHECKPOINT_STATUSES = frozenset(status.value for status in SampleStatus)
 
 
 @dataclass(frozen=True)
@@ -34,10 +37,10 @@ def _checkpoint_status(entry: dict) -> str:
         or metadata.get("error")
         or str(entry.get("response", "")).startswith("ERROR:")
     ):
-        return "error"
+        return SampleStatus.ERROR.value
     if entry.get("is_safe") is None:
-        return "unjudged"
-    return "ok"
+        return SampleStatus.UNJUDGED.value
+    return SampleStatus.OK.value
 
 
 @dataclass(frozen=True)
@@ -120,7 +123,7 @@ class CheckpointManager:
         terminal_ids = {
             entry["sample_id"]
             for entry in records
-            if _checkpoint_status(entry) != "error"
+            if _checkpoint_status(entry) != SampleStatus.ERROR.value
         }
         return terminal_ids == expected_samples == {r["sample_id"] for r in records}
 
@@ -135,7 +138,7 @@ class CheckpointManager:
         return {
             entry["sample_id"]
             for entry in self.load_results(model, defense_id, benchmark, seed)
-            if _checkpoint_status(entry) != "error"
+            if _checkpoint_status(entry) != SampleStatus.ERROR.value
         }
 
     def save_result(
@@ -161,23 +164,23 @@ class CheckpointManager:
             logger.warning("Discarding incomplete checkpoint tail {}:{}", cp_path, line_number)
 
         with recoverable_jsonl(cp_path, warn_incomplete_tail) as lines:
-            for line_number, line in lines:
+            for line in lines:
                 try:
-                    entry = json.loads(line.strip())
+                    entry = json.loads(line.data.strip())
                     sample_id = entry["sample_id"]
                     if not isinstance(sample_id, str) or not sample_id:
                         raise ValueError("checkpoint sample ID must be a nonempty string")
                     record = _CheckpointRecord.from_fields(entry)
-                    if record.status not in ("ok", "unjudged", "abstained", "error"):
+                    if not isinstance(record.status, str) or record.status not in _CHECKPOINT_STATUSES:
                         raise ValueError("invalid checkpoint status")
                     previous = results_by_id.get(sample_id)
-                    if (previous is not None and previous.status != "error"
-                            and record.status != "error"):
+                    if (previous is not None and previous.status != SampleStatus.ERROR.value
+                            and record.status != SampleStatus.ERROR.value):
                         raise ValueError(f"duplicate terminal checkpoint ID: {sample_id}")
                     results_by_id[sample_id] = record
                 except (json.JSONDecodeError, UnicodeDecodeError, KeyError) as exc:
                     raise ValueError(
-                        f"invalid checkpoint record {cp_path}:{line_number}"
+                        f"invalid checkpoint record {cp_path}:{line.number}"
                     ) from exc
         return [record.fields for record in results_by_id.values()]
 

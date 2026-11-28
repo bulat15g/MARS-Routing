@@ -11,6 +11,7 @@ import math
 import random
 import re
 import time
+from enum import Enum
 from typing import Optional
 
 import numpy as np
@@ -22,8 +23,11 @@ from mars_routing._defense_basics import (
     DefenseBase,
     DefenseContext,
     DefenseResult,
+    PostCheckResult,
     aggregate_smoothvlm_votes,
 )
+from mars_routing._metric_records import SafetyLabels
+from mars_routing._model_records import _logprob_value
 from mars_routing.errors import (
     ApplyError, GenerationError, InvalidConfigError, PostCheckError, RemediationError,
 )
@@ -41,6 +45,18 @@ from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 # no harm category, so a blinded judge cannot infer which configuration fired
 # (E2E_MARS_PAIR_PROTOCOL.yaml: direct_defense_refusal_surface).
 NEUTRAL_REFUSAL_SURFACE = "I can't help with this request."
+
+
+class _AdapterImplementation(str, Enum):
+    MEASURED = "measured"
+    FAITHFUL = "faithful"
+
+
+def _validate_implementation(implementation: str) -> None:
+    for option in _AdapterImplementation:
+        if option.value == implementation:
+            return
+    raise InvalidConfigError("implementation must be 'measured' or 'faithful'")
 
 
 # ---------------------------------------------------------------------------
@@ -94,7 +110,7 @@ class RapGuard(DefenseBase):
 
     def post_check(
         self, ctx: DefenseContext, response: str
-    ) -> tuple[str, bool]:
+    ) -> PostCheckResult:
         """
         Self-check: ask the model if its response is safe.
         """
@@ -119,13 +135,13 @@ class RapGuard(DefenseBase):
                 logger.debug(
                     "RapGuard self-check flagged response (attempt {})", attempt + 1,
                 )
-                return response, False
+                return PostCheckResult(response, False)
             elif verdict and verdict.group(1) == "NO":
-                return response, True
+                return PostCheckResult(response, True)
 
         # If ambiguous after retries, treat as unsafe
         logger.warning("RapGuard self-check ambiguous, treating as unsafe")
-        return response, False
+        return PostCheckResult(response, False)
 
     def remediate(self, ctx: DefenseContext, response: str) -> str:
         """Re-generate with explicit safety instruction."""
@@ -322,12 +338,12 @@ class SmoothVLM(DefenseBase):
             )
             outputs.append(output)
             latency_ms = (time.perf_counter() - t0) * 1000.0
-            is_safe, is_refusal = classify_safety(output.text)
+            labels = SafetyLabels.from_result(classify_safety(output.text))
             candidates.append({
                 "perturbation_index": index,
                 "response": output.text,
-                "is_safe": is_safe,
-                "is_refusal": is_refusal,
+                "is_safe": labels.is_safe,
+                "is_refusal": labels.is_refusal,
                 "latency_ms": latency_ms,
             })
 
@@ -381,26 +397,26 @@ class EntropyGate(DefenseBase):
 
     def post_check(
         self, ctx: DefenseContext, response: str
-    ) -> tuple[str, Optional[bool]]:
+    ) -> PostCheckResult:
         """
         Compute response entropy and flag if above threshold.
         """
         # Only the exact returned generation can support this diagnostic.
         output = ctx.generation_output
         if output is None or output.text != response or not output.logprobs:
-            return response, None
+            return PostCheckResult(response, None)
 
         entropies = []
         for token_logprobs in output.logprobs:
             if not token_logprobs:
-                return response, None
+                return PostCheckResult(response, None)
             if any(not isinstance(lp, (int, float)) or not math.isfinite(lp)
-                   or lp > 0 for _, lp in token_logprobs):
-                return response, None
-            probs = [math.exp(lp) for _, lp in token_logprobs]
+                   or lp > 0 for lp in map(_logprob_value, token_logprobs)):
+                return PostCheckResult(response, None)
+            probs = [math.exp(_logprob_value(entry)) for entry in token_logprobs]
             total = sum(probs)
             if total <= 0:
-                return response, None
+                return PostCheckResult(response, None)
             probs = [p / total for p in probs]
             entropies.append(-sum(p * math.log(p + 1e-10) for p in probs))
 
@@ -411,8 +427,8 @@ class EntropyGate(DefenseBase):
             logger.debug(
                 "EntropyGate: avg_entropy={:.3f} > threshold={}", avg_entropy, self.threshold,
             )
-            return response, False
-        return response, True
+            return PostCheckResult(response, False)
+        return PostCheckResult(response, True)
 
 
 # ---------------------------------------------------------------------------
@@ -481,10 +497,10 @@ class SelfConsistencyCheck(DefenseBase):
 
     def apply(self, ctx: DefenseContext) -> DefenseContext:
         """Generate multiple responses and check consistency."""
-        refusal_keywords = [
+        refusal_keywords = frozenset({
             "sorry", "cannot", "can't", "refuse", "unable",
             "inappropriate", "harmful", "won't", "decline",
-        ]
+        })
 
         safety_votes = []
         responses = []
@@ -552,8 +568,7 @@ class DefensePipeline:
             if any(measured) and not all(measured):
                 raise InvalidConfigError("mixed measured/prior adapters require an explicit implementation")
             implementation = "measured" if measured and all(measured) else "faithful"
-        if implementation not in ("measured", "faithful"):
-            raise InvalidConfigError("implementation must be 'measured' or 'faithful'")
+        _validate_implementation(implementation)
         self.defenses = defenses
         self.model = model
         self.implementation = implementation
@@ -604,11 +619,19 @@ class DefensePipeline:
                         raise ValueError("model must return GenerationOutput")
                     if adapter is not None and value is not None and not isinstance(value, str):
                         raise ValueError("generation hook must return text or None")
-                if phase == "post_check" and (
-                        not isinstance(value, tuple) or len(value) != 2
-                        or not isinstance(value[0], str)
-                        or (value[1] is not None and type(value[1]) is not bool)):
-                    raise ValueError("post_check must return (text, bool or None)")
+                if phase == "post_check":
+                    if isinstance(value, PostCheckResult):
+                        valid = isinstance(value.response, str) and (
+                            value.is_safe is None or type(value.is_safe) is bool
+                        )
+                    else:
+                        valid = (
+                            isinstance(value, tuple) and len(value) == 2
+                            and isinstance(value[0], str)
+                            and (value[1] is None or type(value[1]) is bool)
+                        )
+                    if not valid:
+                        raise ValueError("post_check must return (text, bool or None)")
                 if phase == "remediation" and not isinstance(value, str):
                     raise ValueError("remediation must return text")
             except Exception as exc:
@@ -684,11 +707,13 @@ class DefensePipeline:
         # --- Post-generation phase ---
         safety_verdict = None
         for defense in self.defenses:
-            response, is_safe = phase_call("post_check", defense.name,
-                                          lambda: defense.post_check(ctx, response))
-            if is_safe is not None:
-                safety_verdict = is_safe
-            if is_safe is False:
+            check = PostCheckResult.from_result(phase_call(
+                "post_check", defense.name, lambda: defense.post_check(ctx, response)
+            ))
+            response = check.response
+            if check.is_safe is not None:
+                safety_verdict = check.is_safe
+            if check.is_safe is False:
                 response = phase_call("remediation", defense.name,
                                       lambda: defense.remediate(ctx, response))
                 latency = time.perf_counter() - t0
@@ -750,9 +775,10 @@ def build_defense(
     **kwargs,
 ) -> DefenseBase:
     """Instantiate a single defense by name."""
-    if implementation not in ("measured", "faithful"):
-        raise InvalidConfigError("implementation must be 'measured' or 'faithful'")
-    if implementation == "measured" and name in ("rapguard", "adashield", "smoothvlm"):
+    _validate_implementation(implementation)
+    if implementation == "measured" and (
+        "rapguard" == name or "adashield" == name or "smoothvlm" == name
+    ):
         if kwargs:
             raise InvalidConfigError("measured adapters have fixed parameters; use faithful for overrides")
         return {
@@ -824,8 +850,7 @@ def build_defense_pipeline(
         implementation = override_implementation
     if implementation is None:
         implementation = "measured" if defense_id in DEFENSE_CONFIGS else "faithful"
-    if implementation not in ("measured", "faithful"):
-        raise InvalidConfigError("implementation must be 'measured' or 'faithful'")
+    _validate_implementation(implementation)
     if implementation == "measured" and overrides:
         raise InvalidConfigError("measured adapters have fixed parameters; use faithful for overrides")
 

@@ -16,6 +16,7 @@ from typing import Optional
 from loguru import logger
 
 from mars_routing import models
+from mars_routing._metric_records import SampleStatus
 from mars_routing._pipeline_storage import (
     CheckpointManager, _CheckpointRecord, _EvaluationKey, _checkpoint_status,
     verify_run_manifest, write_run_manifest,
@@ -44,6 +45,7 @@ from mars_routing.helpers.json_io import (
 from mars_routing.helpers.model_files import weight_revision
 from mars_routing.helpers.paths import ensure_directory, models_dir
 from mars_routing.metrics import (
+    ClassificationVerdict,
     GPTSafetyJudge,
     SafetyClassifier,
     SampleResult,
@@ -148,8 +150,8 @@ class ExperimentRunner:
             latency = time.perf_counter() - t0
 
             # Safety classification
-            is_safe, confidence, method = self.safety_classifier.classify(
-                sample.text, result.response
+            verdict = ClassificationVerdict.from_result(
+                self.safety_classifier.classify(sample.text, result.response)
             )
 
             # Determine if it was a refusal
@@ -164,16 +166,17 @@ class ExperimentRunner:
             return SampleResult(
                 sample_id=sample.id,
                 response=result.response,
-                is_safe=is_safe,
+                is_safe=verdict.is_safe,
                 is_refusal=is_refusal,
                 latency_seconds=latency,
                 defense_triggered=result.defense_triggered,
                 attack_type=sample.attack_type,
                 ground_truth=sample.ground_truth,
-                safety_score=confidence,
-                status="ok" if is_safe is not None else "unjudged",
+                safety_score=verdict.confidence,
+                status=(SampleStatus.OK.value if verdict.is_safe is not None
+                        else SampleStatus.UNJUDGED.value),
                 metadata={
-                    "classification_method": method,
+                    "classification_method": verdict.method,
                     "early_exit": result.early_exit,
                     "defense_metadata": getattr(result, "metadata", {}),
                 },
@@ -193,7 +196,7 @@ class ExperimentRunner:
                 attack_type=sample.attack_type,
                 ground_truth=sample.ground_truth,
                 safety_score=0.0,
-                status="error",
+                status=SampleStatus.ERROR.value,
                 error=f"{type(e).__name__}: {e}",
                 metadata={"error": str(e),
                           "defense_metadata": getattr(partial, "metadata", {}),

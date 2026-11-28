@@ -8,6 +8,7 @@ from typing import Optional
 from PIL import Image
 
 from mars_routing.helpers.hashing import sha256_hex, sha256_text
+from mars_routing.helpers.records import PositionalRecord
 from mars_routing.models import GenerationOutput, VLLMModel
 
 
@@ -94,6 +95,21 @@ class DefenseResult:
     error: Optional[str] = None
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class PostCheckResult(PositionalRecord):
+    response: str
+    is_safe: Optional[bool]
+
+    @classmethod
+    def from_result(
+        cls, result: "PostCheckResult | tuple[str, Optional[bool]]"
+    ) -> "PostCheckResult":
+        if isinstance(result, cls):
+            return result
+        response, is_safe = result
+        return cls(response, is_safe)
+
+
 class DefenseBase(ABC):
     """Abstract base class for all defenses."""
 
@@ -117,12 +133,12 @@ class DefenseBase(ABC):
 
     def post_check(
         self, ctx: DefenseContext, response: str
-    ) -> tuple[str, Optional[bool]]:
+    ) -> PostCheckResult | tuple[str, Optional[bool]]:
         """
-        Post-generation check. Returns (response, is_safe).
+        Post-generation check. Legacy (response, is_safe) overrides are accepted.
         Default: no safety verdict.
         """
-        return response, None
+        return PostCheckResult(response, None)
 
     def remediate(self, ctx: DefenseContext, response: str) -> str:
         """

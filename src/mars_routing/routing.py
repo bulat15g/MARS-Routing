@@ -230,7 +230,7 @@ ROUTING_TABLE: dict[RoutingKey, str] = {
 
 
 def route(
-    attack_type: AttackType,
+    attack_type: AttackType | str,
     model_tier: ModelTier,
     latency_budget: Optional[float] = None,
     latency_costs: Optional[dict[str, float]] = None,
@@ -241,10 +241,14 @@ def route(
     """Select a factory route from a complete input-type and profile table.
     See docs/routing.md#assigned-and-covering-modes.
     """
-    try:
-        attack_type = AttackType(attack_type)
-    except (ValueError, TypeError) as exc:
-        raise InvalidInputError("unsupported input type") from exc
+    input_types = routing_table.input_types if isinstance(routing_table, RoutingTable) else None
+    if input_types is None:
+        try:
+            attack_type = AttackType(attack_type)
+        except (ValueError, TypeError) as exc:
+            raise InvalidInputError("unsupported input type") from exc
+    elif not isinstance(attack_type, str) or attack_type not in input_types:
+        raise InvalidInputError("unsupported input type")
     try:
         model_tier = ModelTier(model_tier)
     except (ValueError, TypeError) as exc:

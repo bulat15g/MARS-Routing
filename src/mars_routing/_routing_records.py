@@ -4,14 +4,14 @@ See docs/routing.md#design-table-and-records.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from enum import Enum
 from types import MappingProxyType
 from typing import Any, TypeAlias
 
 from mars_routing.errors import InvalidConfigError
-from mars_routing.helpers.validation import finite_number
+from mars_routing.helpers.validation import finite_number, has_unique_nonempty_strings
 from mars_routing.route_selection import ROUTE_TO_DEFENSE_ID
 
 
@@ -20,6 +20,14 @@ class AttackType(str, Enum):
     PATCH = "patch"
     CLEAN = "clean"
     UNKNOWN = "unknown"
+
+
+def valid_input_types(names: object) -> bool:
+    return (
+        has_unique_nonempty_strings(names)
+        and AttackType.UNKNOWN in names
+        and all(name == name.strip() for name in names)
+    )
 
 
 class ModelTier(str, Enum):
@@ -112,7 +120,7 @@ class RoutingThresholds:
 
 @dataclass(frozen=True, slots=True)
 class RoutingCell:
-    attack_type: AttackType
+    attack_type: AttackType | str
     model_tier: ModelTier
 
 
@@ -126,36 +134,61 @@ class RoutingTable:
     """
 
     cells: Mapping[RoutingKey, str]
+    input_types: Sequence[str] | None = field(default=None, kw_only=True, repr=False)
     _routes: Mapping[RoutingCell, str] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        self.validate_cells(self.cells)
-        cells = {(AttackType(attack), ModelTier(tier)): name
-                 for (attack, tier), name in self.cells.items()}
+        if self.input_types is None:
+            self.validate_cells(self.cells)
+        else:
+            self.validate_cells(self.cells, input_types=self.input_types)
+            object.__setattr__(self, "input_types", tuple(self.input_types))
+        # Use the underlying string value for enum keys in a declared table.
+        normalize_label = AttackType if self.input_types is None else str.__str__
+        cells = {
+            (normalize_label(attack), ModelTier(tier)): name
+            for (attack, tier), name in self.cells.items()
+        }
         object.__setattr__(self, "cells", MappingProxyType(cells))
         object.__setattr__(self, "_routes", MappingProxyType({
             RoutingCell(attack, tier): name for (attack, tier), name in cells.items()
         }))
 
     @staticmethod
-    def validate_cells(table: Mapping[RoutingKey, str]) -> None:
-        expected = {(attack, tier) for attack in AttackType for tier in ModelTier}
+    def validate_cells(
+        table: Mapping[RoutingKey, str], *, input_types: Sequence[str] | None = None,
+    ) -> None:
+        if input_types is not None and not valid_input_types(input_types):
+            raise InvalidConfigError(
+                "input_types must contain unique nonempty strings including unknown"
+            )
+        types = AttackType if input_types is None else input_types
+        expected = {(attack, tier) for attack in types for tier in ModelTier}
         if (not isinstance(table, Mapping) or set(table) != expected
                 or any(not isinstance(name, str) or name not in ROUTE_TO_DEFENSE_ID
                        for name in table.values())):
-            raise InvalidConfigError("routing_table must contain all twelve cells with supported routes")
+            if input_types is None:
+                raise InvalidConfigError(
+                    "routing_table must contain all twelve cells with supported routes"
+                )
+            raise InvalidConfigError(
+                "routing_table must cover each declared input type and model tier with supported routes"
+            )
 
     def route_for(self, cell: RoutingCell) -> str:
         return self._routes[cell]
 
     @classmethod
-    def from_wire(cls, table: Mapping[str, str]) -> RoutingTable:
+    def from_wire(
+        cls, table: Mapping[str, str], *, input_types: Sequence[str] | None = None,
+    ) -> RoutingTable:
         cells = {}
         for cell, name in table.items():
-            attack, tier = cell.split("|")
-            cells[AttackType(attack), ModelTier(tier)] = name
-        return cls(cells)
+            attack, tier = cell.split("|") if input_types is None else cell.rsplit("|", 1)
+            label = AttackType(attack) if input_types is None else attack
+            cells[label, ModelTier(tier)] = name
+        return cls(cells) if input_types is None else cls(cells, input_types=input_types)
 
     def to_wire(self) -> dict[str, str]:
-        return {f"{cell.attack_type.value}|{cell.model_tier.value}": name
+        return {"|".join((cell.attack_type, cell.model_tier)): name
                 for cell, name in self._routes.items()}

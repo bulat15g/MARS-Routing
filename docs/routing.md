@@ -1,6 +1,6 @@
 # Image features and route selection
 
-MARS maps an image to an input type, a model to a profile tier, and the pair to a defense route in an explicit table. The input types are `typography`, `patch`, `clean`, and `unknown`. The tiers are `strong`, `medium`, and `weak`. Selection uses the supplied configuration and, where applicable, the measured cost profile. It finishes before model inference. See MARS-R01, MARS-R02 and MARS-R05 in the [specification](../SPEC.md).
+MARS maps an image to an input type, a model to a profile tier, and the pair to a defense route in an explicit table. The default input types are `typography`, `patch`, `clean`, and `unknown`. A saved tree can [declare its own input types](policies.md#add-an-input-type). The tiers are `strong`, `medium`, and `weak`. Selection uses the supplied configuration and, where applicable, the measured cost profile. It finishes before model inference. See MARS-R01, MARS-R02 and MARS-R05 in the [specification](../SPEC.md).
 
 ## Image features
 
@@ -74,7 +74,9 @@ The route names passed to the defense factory have this fixed ID order.
 | D6 | `smoothvlm+adashield` |
 | D7 | `smoothvlm+adashield+rapguard` |
 
-A complete runtime table has exactly twelve cells. `route` accepts a mapping keyed by `(attack_type, model_tier)` pairs of enum members or their string values. Each value is a supported factory route name. `RoutingTable` validates the mapping and snapshots its read-only tuple-key view in `cells`. It uses named `RoutingCell` keys internally. A serialized table has string keys such as `"typography|medium"`.
+A complete runtime table has one cell per input type and tier. With the default types it has twelve cells, the domain covered by the [Lean model](../formal/). `route` accepts a mapping keyed by `(attack_type, model_tier)` pairs of enum members or their string values for the default types. For a custom domain, pass a `RoutingTable` with `input_types` declared. Each value is a supported factory route name. `RoutingTable` validates the mapping and snapshots its read-only tuple-key view in `cells`. It uses named `RoutingCell` keys internally. A serialized table has string keys such as `"typography|medium"`.
+
+The threshold classifier used by `adaptive_route` outputs only `clean`, `patch`, `typography`, and `unknown`. If a declared table omits the predicted label, `adaptive_route` raises `InvalidInputError("unsupported input type")`.
 
 `design_routing_config()` returns fresh mappings for the eight thresholds and this example table.
 

@@ -77,6 +77,8 @@ dictionary.
 | `policy_decision` | `GroupedBootstrapResult` | Yes | None |
 | `attacks` | `AttackSample` | None | `AttackSample` |
 
+A `RoutingTable` snapshots declared `input_types` as a tuple and stores the input labels in its cell keys as strings.
+
 `decide_policy` and `describe_policy_oof` in `policy_decision` return
 JSON-shaped dictionaries.
 

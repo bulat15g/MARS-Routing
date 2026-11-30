@@ -11,10 +11,11 @@ from pathlib import Path
 import numpy as np
 
 from mars_routing.calibration import (
-    LegacyFitResult, component_groups, fit_policy, load_fit_export, load_fit_export_record, rows_digest,
-    validate_fit_export_objects,
+    LegacyFitResult, component_groups, fit_policy, fit_policy_records, load_fit_export,
+    load_fit_export_record, parse_fit_config, parse_fit_export, rows_digest, validate_fit_export_objects,
 )
 from mars_routing.configured_routing import PARAMS, PolicyError, predict_features, canonical_route_table
+from mars_routing.routing import ModelTier, RoutingTable
 from tests.test_configured_routing import assert_named_result
 
 
@@ -68,6 +69,18 @@ def synthetic_export() -> SyntheticExport:
 
 
 class CalibrationContractTest(unittest.TestCase):
+    def test_fit_records_require_all_fit_labels_in_declared_table(self):
+        data = synthetic_export()
+        export = parse_fit_export(data.rows, data.manifest)
+        config = parse_fit_config(data.config)
+        input_types = ["typography", "clean", "unknown", "text_payload"]
+        table = RoutingTable(
+            {(label, tier): "none" for label in input_types for tier in ModelTier},
+            input_types=input_types,
+        )
+        with self.assertRaisesRegex(PolicyError, "^invalid routing table$"):
+            fit_policy_records(export, config, routing_table=table)
+
     def test_in_memory_fit_contract_cannot_be_bypassed_with_new_digest(self):
         export = synthetic_export()
         cases = []

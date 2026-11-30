@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0
+
+- Saved tree policies can declare `payload.input_types` to configure the classifier's output labels and the routing table domain. Without the field, the input types are `clean`, `patch`, `typography`, and `unknown`. See [how to add an input type](docs/policies.md#add-an-input-type).
+- The public Python API accepts `input_types` in `RoutingTable(...)`, `RoutingTable.from_wire(...)`, and `RoutingTable.validate_cells(...)`. With a declared table, `routing.route` accepts string labels. `RoutingCell.attack_type` accepts `AttackType | str`.
+
 ## 2.0.0
 
 ### Python API

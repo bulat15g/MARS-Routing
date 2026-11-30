@@ -16,13 +16,15 @@ from PIL import Image
 from mars_routing import routing
 from mars_routing._routing_records import (
     AttackType, FeatureParams, FitScore, ModelTier,
-    RoutingCell, RoutingTable, RoutingThresholds, SavedRoute,
+    RoutingCell, RoutingTable, RoutingThresholds, SavedRoute, valid_input_types,
 )
 from mars_routing.defenses import build_defense_pipeline
 from mars_routing.errors import InvalidConfigError, InvalidProfileError, PipelinePhaseError
 from mars_routing.helpers.hashing import sha256_hex
 from mars_routing.helpers.json_io import encode_json, read_json
-from mars_routing.helpers.validation import finite_int_or_float, has_exact_keys
+from mars_routing.helpers.validation import (
+    finite_int_or_float, has_exact_keys, has_unique_nonempty_strings,
+)
 from mars_routing.route_selection import ExecutionMode, ROUTE_TO_DEFENSE_ID
 
 FEATURES = ("edge_ratio", "cv", "mean_var", "entropy")
@@ -131,13 +133,16 @@ class TreePolicy:
 
 def _tree_payload(classifier: TreeClassifier, table: RoutingTable,
                   provenance: FitProvenance, search: TreeSearch) -> dict[str, Any]:
-    return {
+    payload: dict[str, Any] = {
         "schema_version": SCHEMA,
         "classifier": classifier.to_wire(),
         "routing_table": table.to_wire(),
         "fit_provenance": asdict(provenance),
         "search": search.to_wire(),
     }
+    if table.input_types is not None:
+        payload["input_types"] = list(table.input_types)
+    return payload
 
 
 def canonical_bytes(value: Any) -> bytes:
@@ -192,15 +197,18 @@ def validate_policy(policy: Any) -> dict[str, Any]:
     """
     _exact_keys(policy, {"payload", "sha256"}, "policy")
     payload = policy["payload"]
-    _exact_keys(
-        payload,
-        {"schema_version", "classifier", "routing_table", "fit_provenance", "search"},
-        "payload",
-    )
+    payload_keys = {"schema_version", "classifier", "routing_table", "fit_provenance", "search"}
+    has_input_types = isinstance(payload, dict) and "input_types" in payload
+    if has_input_types:
+        payload_keys.add("input_types")
+    _exact_keys(payload, payload_keys, "payload")
     if payload["schema_version"] != SCHEMA:
         raise PolicyError("unsupported policy schema")
     if not isinstance(policy["sha256"], str) or policy["sha256"] != content_hash(payload):
         raise PolicyError("policy content hash mismatch")
+    input_types = payload.get("input_types", CLASSES)
+    if has_input_types and (not isinstance(input_types, list) or not valid_input_types(input_types)):
+        raise PolicyError("input_types must be a list of unique nonempty strings including unknown")
 
     classifier = payload["classifier"]
     _exact_keys(
@@ -224,7 +232,11 @@ def validate_policy(policy: Any) -> dict[str, Any]:
     if not valid_feature_params(classifier["feature_params"]):
         raise PolicyError("incompatible feature extraction parameters")
     classes = classifier["classes"]
-    if (not isinstance(classes, list)
+    if has_input_types:
+        if (not isinstance(classes, list) or not has_unique_nonempty_strings(classes)
+                or not set(classes).issubset(input_types)):
+            raise PolicyError("invalid class list")
+    elif (not isinstance(classes, list)
             or classes not in [["clean", "patch", "typography"],
                               ["clean", "patch", "typography", "unknown"]]):
         raise PolicyError("invalid class list")
@@ -264,7 +276,8 @@ def validate_policy(policy: Any) -> dict[str, Any]:
         raise PolicyError("tree has unreachable nodes")
 
     table = payload["routing_table"]
-    _exact_keys(table, {f"{label}|{tier}" for label in CLASSES for tier in TIERS}, "routing table")
+    expected_cells = {"|".join((label, tier)) for label in input_types for tier in TIERS}
+    _exact_keys(table, expected_cells, "routing table")
     if any(not isinstance(name, str) or name not in ROUTE_TO_DEFENSE_ID
            for name in table.values()):
         raise PolicyError("routing table contains an unsupported factory route")
@@ -332,7 +345,9 @@ def _tree_snapshot(policy: dict[str, Any]) -> TreePolicy:
                         TreeSplit(node["feature"], node["threshold"], node["left"], node["right"])
                         for node in classifier["nodes"]),
         ),
-        routing_table=RoutingTable.from_wire(payload["routing_table"]),
+        routing_table=RoutingTable.from_wire(
+            payload["routing_table"], input_types=payload.get("input_types"),
+        ),
         fit_provenance=FitProvenance(**payload["fit_provenance"]),
         search=TreeSearch(**{**search, "depths": tuple(search["depths"])}),
         sha256=policy["sha256"],
@@ -420,10 +435,9 @@ def route_with_policy(
     for name, value in features.items():
         _finite_number(value, name)
     attack_class = predict_features(features, policy)
-    classification = routing.AttackType(attack_class)
     profile = routing.ModelTier(tier)
     route_name = routing.route(
-        classification, profile,
+        attack_class, profile,
         latency_budget=latency_budget, latency_costs=latency_costs,
         routing_table=policy.routing_table,
         execution_mode=execution_mode,
@@ -439,7 +453,7 @@ def route_with_policy(
     if (latency_budget is not None or latency_costs is not None
             or execution_mode != ExecutionMode.ASSIGNED.value):
         trace.update({
-            "assigned_route": policy.routing_table.route_for(RoutingCell(classification, profile)),
+            "assigned_route": policy.routing_table.route_for(RoutingCell(attack_class, profile)),
             "execution_mode": execution_mode,
             "latency_budget": None if latency_budget is None else float(latency_budget),
             "latency_profile_sha256": (None if latency_costs is None else

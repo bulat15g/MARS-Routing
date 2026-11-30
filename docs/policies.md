@@ -8,10 +8,10 @@ A saved policy couples a classifier with a complete runtime table. The table eva
 
 A tree document has exactly `payload` and `sha256`. The digest is SHA-256 of the payload encoded as compact UTF-8 JSON with sorted object keys, separators `(",", ":")`, Unicode kept as characters, and non-finite values forbidden. Object ordering and formatting of the source file do not affect this digest. Array order is part of the payload.
 
-The payload schema is `mars-tree-policy-1`. Validation checks all fields, including the digest, the classifier, the twelve `type|tier` assignments, fit provenance, and search.
+The payload schema is `mars-tree-policy-1`. Validation checks all fields, including the digest, the classifier, the `type|tier` assignments, fit provenance, and search. The optional `input_types` field declares the routing table's input domain.
 
 - The classifier kind is `decision_tree`. The available feature list is a nonempty, duplicate-free list drawn from `edge_ratio`, `cv`, `mean_var`, and `entropy`. Selected features are a nonempty, duplicate-free subset. The extractor parameters are exactly integer `gradient_threshold=30` and `block_size=16`.
-- The class list is exactly `["clean", "patch", "typography"]` or `["clean", "patch", "typography", "unknown"]`. A tree predicts `unknown` only through an explicit leaf in the four-class format. Three-class trees continue to use their original leaves.
+- Without `input_types`, the table covers `clean`, `patch`, `typography`, and `unknown` across three tiers. The class list is exactly `["clean", "patch", "typography"]` or `["clean", "patch", "typography", "unknown"]`. A tree predicts `unknown` through an explicit leaf.
 - There are 1–15 nodes, rooted at index zero, at depth at most three with the root at depth zero. A leaf contains one declared class and null split fields. A split has a null class value, a selected feature, a finite numeric threshold, and two distinct integer child indices greater than its own and within the list. Every node must be reachable exactly once.
 - Provenance holds the nonempty fit namespace, the 64-character lowercase hexadecimal SHA-256 of the fit rows, and integer counts with `1 <= n_groups <= n_rows`. Search metadata records the fixed [fit specification](calibration.md#fit-configuration), an accepted score name, and a selected depth in `{1, 2, 3}`.
 
@@ -22,6 +22,52 @@ nodes. Its `to_wire()` method produces the JSON-shaped dictionary. The
 JSON-shaped `load_policy` returns a validated, mutable dictionary directly.
 
 `predict_features` accepts a `TreePolicy` or a JSON-shaped dictionary and requires all selected features to be finite numeric values and representable as finite float32 values. It performs this conversion even at a single-leaf tree, matching the fitted classifier's input precision. Walk left for a converted value at or below the saved threshold and right otherwise.
+
+### Add an input type
+
+Declare `input_types` in the payload as a list of unique nonempty strings including `unknown`. Names cannot start or end with whitespace. Set `classifier.classes` to a nonempty list of distinct names from that domain. Every leaf must name one of those classes. Supply exactly one supported route for every declared type at each tier (`strong`, `medium`, `weak`), including types absent from the tree's leaves. The last `|` in each table key separates the type name from the tier.
+
+The tree splits only on the four image features above. A declared type is routed where those features separate it. The classifier does not read the request text.
+
+This synthetic policy adds a `text_payload` leaf and three corresponding cells to the design table. The split is hand-written. The `fit_provenance` and `search` fields contain example values.
+
+```python
+from mars_routing.configured_routing import PARAMS, canonical_route_table, make_policy
+
+policy = make_policy({
+    "schema_version": "mars-tree-policy-1",
+    "input_types": ["clean", "patch", "typography", "unknown", "text_payload"],
+    "classifier": {
+        "kind": "decision_tree",
+        "available_features": ["edge_ratio"],
+        "selected_features": ["edge_ratio"],
+        "feature_params": dict(PARAMS),
+        "classes": ["clean", "text_payload"],
+        "nodes": [
+            dict(feature="edge_ratio", threshold=0.5, left=1, right=2, value=None),
+            dict(feature=None, threshold=None, left=None, right=None, value="clean"),
+            dict(feature=None, threshold=None, left=None, right=None, value="text_payload"),
+        ],
+    },
+    "routing_table": {
+        **canonical_route_table(),
+        "text_payload|strong": "rapguard",
+        "text_payload|medium": "adashield",
+        "text_payload|weak": "adashield+rapguard",
+    },
+    "fit_provenance": {
+        "namespace": "synthetic-example", "fit_rows_sha256": "0" * 64,
+        "n_rows": 3, "n_groups": 3,
+    },
+    "search": {
+        "seed": 20260926, "n_folds": 3, "depths": [1, 2, 3],
+        "criterion": "gini", "min_samples_leaf": 1, "attack_to_clean_penalty": 1.0,
+        "score": "macro_f1_minus_attack_to_clean", "selected_depth": 1,
+    },
+})
+```
+
+`make_policy` validates the document and computes its digest. Explicitly declaring the four default types changes the digest because `input_types` is part of the payload. Save the result as JSON or pass it directly to `route_with_policy`. Offline fitting uses the `clean`, `patch`, and `typography` labels.
 
 ## Saved policy execution
 

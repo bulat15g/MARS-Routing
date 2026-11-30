@@ -3,7 +3,7 @@
 import math
 from collections.abc import Mapping, Sequence
 from numbers import Real
-from typing import Any
+from typing import Any, TypeGuard
 
 from mars_routing.errors import InvalidConfigError
 
@@ -35,6 +35,12 @@ def finite_int_or_float(value: Any, context: str, error_type: type[ValueError]) 
 
 def has_exact_keys(value: Any, keys: set[str]) -> bool:
     return isinstance(value, dict) and set(value) == keys
+
+
+def has_unique_nonempty_strings(values: object) -> TypeGuard[Sequence[str]]:
+    return (isinstance(values, Sequence) and not isinstance(values, (str, bytes))
+            and bool(values) and all(isinstance(value, str) and value for value in values)
+            and len(values) == len(set(values)))
 
 
 def sequence_items(values, context: str) -> list:

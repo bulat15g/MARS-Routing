@@ -489,6 +489,8 @@ def fit_policy_records(
     manifest = export.manifest
     if isinstance(routing_table, RoutingTable):
         table = routing_table
+        if table.input_types is not None and not set(config.class_labels).issubset(table.input_types):
+            raise PolicyError("invalid routing table")
     else:
         if routing_table is not None and not isinstance(routing_table, dict):
             raise PolicyError("invalid routing table")
